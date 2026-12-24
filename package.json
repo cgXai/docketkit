@@ -5,6 +5,10 @@
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "author": "Clément Gérard",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgXai/docketkit.git"
+  },
   "bin": {
     "docketkit": "./docketkit"
   },
