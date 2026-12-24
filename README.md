@@ -84,10 +84,36 @@ The formats above are the tool's own, and this alpha imposes them. You cannot co
 
 To use it on registers written another way, rewrite them first. `normalise` proposes a canonical form for common loose spellings. It reads one register at a time and keeps nothing between runs. It writes nothing.
 
-Planned for a later version, not designed yet:
-- configurable column names and disposition vocabulary;
-- other sources than a Markdown table;
-- a store of findings across reviews, with stable ids, that you can query.
+What a later version may change is listed under "Planned, not designed yet" below.
+
+## What exists and what is planned
+
+### Exists in this alpha
+
+Each line is held by the tests (see "Guarantees and how they are checked").
+
+- [x] `status`: counts and lists the rows landed, open, without an active owner, filed and rejected.
+- [x] `check`: exits 1 with one line per row that has no way to close, and 0 otherwise.
+- [x] `check --closed`: fails every row still open or waiting, too.
+- [x] `tsv`: one escaped, tab-separated line per row, with a landed row's date and ref.
+- [x] `normalise`: proposes the canonical form of a loosely written row, and writes nothing.
+- [x] The five disposition forms: `open`, `commit <subject>`, `step #<card> <step>`, `rejected: <reason>` and `waits: <what>`.
+- [x] The roster, and an open or waiting row held to an active owner.
+- [x] A commit matched by its whole subject on the history of the refs you name, never by a hash.
+- [x] `--since`: a commit found only before that day is ambiguous.
+- [x] A step filed only where a board you name holds it, with its quoted words.
+- [x] The other columns read for a commit not landed, or for a part of a finding.
+- [x] Exit codes: 0 on success, 1 when the register fails, 2 for a usage error. Every error is one `error:` line, with a hint that runs as printed.
+- [x] Untrusted text is escaped and bounded in everything it prints.
+- [x] Reads only. Its interface to the system has no call that writes a file, and the only git commands it runs are `log`, `show` and `rev-parse`.
+
+### Planned, not designed yet
+
+There are no dates and no promise.
+
+- [ ] Configurable column names and disposition vocabulary, in a settings file.
+- [ ] Other formats, through an adapter you write that prints the tool's own rows.
+- [ ] A store of findings across reviews, with ids that stay stable from one review to the next, that you can query.
 
 ## Install and try it (about 15 minutes)
 
