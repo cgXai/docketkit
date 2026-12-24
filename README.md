@@ -13,8 +13,6 @@
 
 It writes nothing: not a register, not a commit, not a file.
 
-> The name is a placeholder until the first release.
-
 ## What a register is
 
 A register is a Markdown file, usually one per review, holding a GFM table:
@@ -75,6 +73,21 @@ A **roster** says who can still act on a finding:
 - A roster holds one table whose header opens with `Owner` and `State`, in that case and order. Other columns are ignored.
 - Each owner appears once, as `active` or `closed`.
 - An open or waiting row whose owner is missing, closed or not on the roster has **no active owner**.
+
+## Input format: fixed in this alpha
+
+The formats above are the tool's own, and this alpha imposes them. You cannot configure them:
+- the register's table, with its `Id` and `Disposition` columns and the other column names it reads;
+- the five disposition forms, exactly and in lower case;
+- the roster's `Owner` and `State` header;
+- the commit subject as the only link between a finding and its fix.
+
+To use it on registers written another way, rewrite them first. `normalise` proposes a canonical form for common loose spellings. It reads one register at a time and keeps nothing between runs. It writes nothing.
+
+Planned for a later version, not designed yet:
+- configurable column names and disposition vocabulary;
+- other sources than a Markdown table;
+- a store of findings across reviews, with stable ids, that you can query.
 
 ## Install and try it (about 15 minutes)
 
