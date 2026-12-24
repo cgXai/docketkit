@@ -1,0 +1,9 @@
+# The equivalent mutants of this package: one line per Stryker disable comment under src/,
+# `<path> <Mutators> x<count>: <reason>`, the reason as the comment writes it, the count
+# the mutants of those mutators its line holds, as Stryker's report must show them ignored
+# (`node src/dev/bin.ts reports/mutation/mutation.json mutants-equivalent.txt`). A suite test
+# (test/equivalent-mutants.test.ts) holds this file to the comments both ways.
+
+src/dev/equivalent-mutants.ts StringLiteral x1: the patterns hold no construct whose meaning the u flag changes (no class or escape reaches past the BMP differently)
+src/registers/read.ts StringLiteral x1: the slice holds one cell at most, and joining one item or none uses no separator; equivalent.
+src/registers/normalise.ts StringLiteral x1: without an i flag to widen, the pattern holds no construct whose meaning the u flag changes; equivalent.

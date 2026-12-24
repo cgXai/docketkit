@@ -1,0 +1,30 @@
+#!/bin/sh
+# The launcher: finds a Node of 22.18 or later and runs the entry, src/bin.ts from a clone (Node strips its types) or
+# dist/bin.js from an installed package (Node strips no types under node_modules), naming itself as it was run, so that
+# every hint the tool prints runs as printed. Without such a Node: one line on stderr, exit 2.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+here=$(cd "$(dirname "$self")" && pwd -P)
+node=$(command -v node 2>/dev/null)
+if [ -z "$node" ]; then
+  echo "error: docketkit: no node on PATH (see: node --version)" >&2
+  exit 2
+fi
+version=$("$node" --version 2>/dev/null)
+# A version with no number, an empty one included, leaves `ok` false or unset: refused, as an older one is.
+if ! printf '%s\n' "$version" | awk -F'[v.]' 'NR == 1 { ok = ($2 > 22 || ($2 == 22 && $3 >= 18)) } END { exit !ok }'; then
+  echo "error: docketkit: node ${version:-of unknown version} is older than 22.18 (see: node --version)" >&2
+  exit 2
+fi
+if [ -f "$here/src/bin.ts" ]; then
+  entry=$here/src/bin.ts
+else
+  entry=$here/dist/bin.js
+fi
+exec "$node" "$entry" "$0" "$@"

@@ -1,0 +1,62 @@
+# The package's checks on every push and pull request: types, lint, tests with 100% coverage on each supported Node
+# and system, then Stryker once, with the register of equivalent mutants, and the published files. Publishing is
+# never done here: a release is published by hand.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["22.18", "24"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm mutants
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.18"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The tarball holds the launcher, the built entry and its modules, the README and the licenses, and nothing else.
+      - run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          tar -tzf "$RUNNER_TEMP"/docketkit-*.tgz | sort > "$RUNNER_TEMP/files"
+          if grep -vE '^package/(docketkit|README\.md|LICENSE-(MIT|APACHE)|package\.json|dist/(bin|board|escaped|io|process|streams)\.js|dist/registers/(caution|command|normalise|read|status|tsv)\.js)$' "$RUNNER_TEMP/files"; then exit 1; fi
+      # Installed outside the clone, the launcher runs the built entry and names itself in its usage.
+      - run: |
+          cd "$RUNNER_TEMP" && npm install --prefix "$RUNNER_TEMP/outside" "$RUNNER_TEMP"/docketkit-*.tgz
+          "$RUNNER_TEMP/outside/node_modules/.bin/docketkit" --help | head -1 | grep -F "usage: $RUNNER_TEMP/outside/node_modules/.bin/docketkit status"

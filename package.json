@@ -1,0 +1,42 @@
+{
+  "name": "docketkit",
+  "version": "0.1.0-alpha.1",
+  "description": "Reads the Markdown register of a code review's findings and says, from git, which landed, which are open, which have no owner, and whether the review is over.",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "author": "Clément Gérard",
+  "bin": {
+    "docketkit": "./docketkit"
+  },
+  "files": [
+    "docketkit",
+    "dist/",
+    "README.md",
+    "LICENSE*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.18.3+sha512.bbd16e6d7286fd7e01f6b3c0b3c932cda2965c06a908328f74663f10a9aea51f1129eea615134bf992831b009eabe167ecb7008b597f40ff9bc75946aadfb08d",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run --coverage",
+    "mutants": "sh -c 'stryker run stryker.config.json \"$@\" && node src/dev/bin.ts reports/mutation/mutation.json mutants-equivalent.txt' mutants",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "~22.18.0",
+    "@vitest/coverage-v8": "^5.1.0",
+    "eslint": "^10.14.0",
+    "eslint-plugin-jsdoc": "^65.5.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^5.1.0"
+  }
+}
