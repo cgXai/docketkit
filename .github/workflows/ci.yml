@@ -1,6 +1,6 @@
 # The package's checks on every push and pull request: types, lint, tests with 100% coverage on each supported Node
 # and system, then Stryker once, with the register of equivalent mutants, and the published files. Publishing is
-# never done here: a release is published by hand.
+# never done here: release.yml publishes a pushed version tag.
 name: ci
 on:
   push:
