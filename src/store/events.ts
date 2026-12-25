@@ -136,6 +136,7 @@ function eventOf(value: unknown): Event | undefined {
     case "closed":
     case "reopened":
       return { ...head, kind };
+    // Stryker disable next-line ConditionalExpression: an empty default falls off the end of the function, which returns undefined as the default does (a kind of no event is refused either way, store-events.test.ts), and the lint's switch-exhaustiveness-check requires the default; equivalent.
     default:
       return undefined;
   }
@@ -234,7 +235,9 @@ export function readEvents(text: string, review: string): EventsRead {
       problems.push(`${at}: ${why}`);
       continue;
     }
-    closed = event.kind === "closed" ? true : event.kind === "reopened" ? false : closed;
+    // The review's own events, closed and reopened only, come before every finding's, whose names
+    // its name begins, so that `closed` is read only while they last.
+    closed = event.kind === "closed";
     lasts.set(event.finding, event);
     events.push(event);
   }

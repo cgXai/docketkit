@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Unwritten } from "../src/io.ts";
 import { registersCommand } from "../src/registers/command.ts";
+import { readStore } from "../src/store/tree.ts";
 import { fakeIo } from "./fake.ts";
 
 /** The store's marker, typed out. */
@@ -462,5 +463,16 @@ describe("the store commands' usage", () => {
   });
   it("refuses close with --closed, which it checks itself", () => {
     expect(ran({}, ["close", "--closed", "--store", "/s", "--at", "2026-12-23T10:00:00Z", REVIEW, "/r/ROSTER.md", "/c", "main"]).result).toEqual([2, "", "error: expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)\n"]);
+  });
+});
+
+describe("readStore", () => {
+  it("reads an empty directory as a fresh store, and one holding a file as no store", () => {
+    const fake = fakeIo({}, { "/t/x": "" });
+    const io = { ...fake.io, list: (path: string) => (path === "/s" ? { kind: "names" as const, names: [] } : fake.io.list(path)) };
+    expect([readStore(io, "/s"), readStore(io, "/t")]).toEqual([
+      { kind: "fresh" },
+      { kind: "refused", problems: ["/t is not a store: its docketkit-store.json is no such file"] },
+    ]);
   });
 });

@@ -67,7 +67,7 @@ describe("names", () => {
     expect(isTime(time)).toBe(is);
   });
   it("reads days of the calendar, a year below 100 as written", () => {
-    expect([isDay("0001-01-01"), isDay("2024-02-29"), isDay("2026-02-29"), isDay("2026-13-01"), isDay("x2026-01-01"), isDay("2026-01-01x")]).toEqual([true, true, false, false, false, false]);
+    expect([isDay("0001-01-01"), isDay("2024-02-29"), isDay("2026-02-29"), isDay("2026-13-01"), isDay("x2026-01-01"), isDay("2026-01-01x"), isDay("2026-1-01"), isDay("")]).toEqual([true, true, false, false, false, false, false, false]);
   });
   it("names a finding's review and tells a finding's id", () => {
     expect([reviewOf(`${REVIEW}/F1/2`), reviewOf(REVIEW), isFinding(`${REVIEW}/F1/2`), isFinding(REVIEW), isFinding(`${REVIEW}/`), isFinding("2026-13-01-x/F1"), isFinding("x/F1")]).toEqual([REVIEW, REVIEW, true, false, false, false, false]);
@@ -135,6 +135,10 @@ describe("eventsText and readEvents", () => {
       ["line 2: not after the line before it, by finding then number"],
       ["line 2: not after the line before it, by finding then number"],
     ]);
+  });
+  it("refuses the review's own event after a finding's, so that its own events all come first", () => {
+    const own = (number: number, kind: string): string => line({ finding: REVIEW, n: number, time: "2026-12-23T10:00:00Z", kind });
+    expect(problems(own(1, "closed"), OPENED, own(2, "reopened"))).toEqual(["line 3: not after the line before it, by finding then number"]);
   });
   it("refuses a finding whose first event is not its rows", () => {
     const at = (kind: string, extra: Readonly<Record<string, unknown>> = {}): string => line({ finding: `${REVIEW}/F1`, n: 1, time: "2026-12-23T10:00:00Z", kind, ...extra });

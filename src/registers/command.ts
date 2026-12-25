@@ -539,6 +539,7 @@ export function registersCommand(io: Io, invoked: string, args: readonly string[
   }
   const named = stored?.file.path ?? registerPath;
   // The review a close closes: `close` alone, and only from a store, as `sourceError` requires.
+  // Stryker disable next-line OptionalChaining: sourceError refuses close without --store ("close takes --store <dir> and --at", tested in store-command.test.ts), so stored is defined wherever closing is, and tsc refuses the mutant (stored is possibly undefined); equivalent.
   const closes = closing ? stored?.file : undefined;
   const roster = readRoster(rosterText);
   const refused = problemsOf(io, [

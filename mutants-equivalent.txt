@@ -7,3 +7,5 @@
 src/dev/equivalent-mutants.ts StringLiteral x1: the patterns hold no construct whose meaning the u flag changes (no class or escape reaches past the BMP differently)
 src/registers/read.ts StringLiteral x1: the slice holds one cell at most, and joining one item or none uses no separator; equivalent.
 src/registers/normalise.ts StringLiteral x1: without an i flag to widen, the pattern holds no construct whose meaning the u flag changes; equivalent.
+src/registers/command.ts OptionalChaining x1: sourceError refuses close without --store ("close takes --store <dir> and --at", tested in store-command.test.ts), so stored is defined wherever closing is, and tsc refuses the mutant (stored is possibly undefined); equivalent.
+src/store/events.ts ConditionalExpression x1: an empty default falls off the end of the function, which returns undefined as the default does (a kind of no event is refused either way, store-events.test.ts), and the lint's switch-exhaustiveness-check requires the default; equivalent.

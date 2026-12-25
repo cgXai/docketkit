@@ -184,6 +184,11 @@ describe("readRows", () => {
       "line 11: beside is not a list of texts",
     ]);
   });
+  it("refuses a step given as text", () => {
+    expect(problems(rows(row({ disposition: { kind: "step", card: 1, step: "1" }, line: 2 })))).toEqual([
+      "line 2: the disposition step holds kind, card and step, numbers, and may hold quote, a text",
+    ]);
+  });
   it("refuses a disposition of no kind, or holding other fields than its kind's", () => {
     const disposed = (disposition: unknown, line: number): string => row({ disposition, line });
     expect(
