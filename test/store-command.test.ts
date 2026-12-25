@@ -65,8 +65,26 @@ describe("record", () => {
     expect([files["/s/docketkit-store.json"], files[FILE]]).toEqual([MARKER, FIRST_FILE]);
   });
   it("writes nothing when nothing changed", () => {
-    const { result, files } = ran({ ...STORED, "/r/REGISTER.md": FIRST }, recordArgs("2026-12-24T10:00:00Z"));
+    // A write would be refused: none is made, neither the review's nor the marker's.
+    const refusals = { [FILE]: { kind: "denied" }, "/s/docketkit-store.json": { kind: "denied" } } as const;
+    const { result, files } = ran({ ...STORED, "/r/REGISTER.md": FIRST }, recordArgs("2026-12-24T10:00:00Z"), refusals);
     expect([result, files[FILE]]).toEqual([[0, `record: ${REVIEW}: 0 new, 0 changed, 0 absent\n`, ""], FIRST_FILE]);
+  });
+  it("begins no store that is begun: the marker is not written again", () => {
+    const changed = register("| F1 | alice | open |", "| F2 | alice | commit fix: one |", "| F3 | | rejected: yes |");
+    const { result } = ran({ ...STORED, "/r/REGISTER.md": changed }, recordArgs("2026-12-24T10:00:00Z"), { "/s/docketkit-store.json": { kind: "denied" } });
+    expect(result).toEqual([0, `record: ${REVIEW}: 0 new, 1 changed, 0 absent\n`, ""]);
+  });
+  it("records at the second of the review's last event", () => {
+    const changed = register("| F1 | alice | open |", "| F2 | alice | commit fix: one |", "| F3 | | rejected: yes |");
+    expect(ran({ ...STORED, "/r/REGISTER.md": changed }, recordArgs("2026-12-23T10:00:00Z")).result).toEqual([0, `record: ${REVIEW}: 0 new, 1 changed, 0 absent\n`, ""]);
+  });
+  it("records into its own review's file, beside an earlier review of the area", () => {
+    const earlier = `/s/findings/parser/2026/2026-11-02-parser.jsonl`;
+    const held = `${event({ finding: "2026-11-02-parser/B7", n: 1, time: "2026-11-02T10:00:00Z", kind: "row", parts: [part("B7", 3, "bob", { kind: "open" })] })}\n`;
+    const changed = register("| F1 | alice | open |", "| F2 | alice | commit fix: one |", "| F3 | | rejected: yes |");
+    const { result, files } = ran({ ...STORED, [earlier]: held, "/r/REGISTER.md": changed }, recordArgs("2026-12-24T10:00:00Z"));
+    expect([result, files[earlier], String(files[FILE]).split("\n").slice(0, 3)]).toEqual([[0, `record: ${REVIEW}: 0 new, 1 changed, 0 absent\n`, ""], held, FIRST_FILE.split("\n").slice(0, 3)]);
   });
   it("appends a changed finding's rows whole, a new one, and the one its register no longer holds as absent", () => {
     const next = register("| F1 | alice | commit fix: two |", "| F2 | alice | commit fix: one |", "| F4 | alice | open |");
@@ -105,6 +123,16 @@ describe("record", () => {
     const half = ran({ ...STORED, "/r/REGISTER.md": register("| F1 | alice | open |", "| F2 | alice | commit fix: one |") }, recordArgs("2026-12-24T10:00:00Z"));
     expect(half.result).toEqual([0, `record: ${REVIEW}: 0 new, 0 changed, 1 absent\n`, ""]);
   });
+  it("counts the half among the findings present only, not those absent already", () => {
+    const gone = [event({ finding: `${REVIEW}/F2`, n: 2, time: "2026-12-23T11:00:00Z", kind: "absent" }), event({ finding: `${REVIEW}/F3`, n: 2, time: "2026-12-23T11:00:00Z", kind: "absent" })];
+    const lines = FIRST_FILE.split("\n");
+    const file = [lines[0], lines[1], gone[0], lines[2], gone[1], ""].join("\n");
+    expect(ran({ ...STORED, [FILE]: file, "/r/REGISTER.md": register("| F9 | alice | open |") }, recordArgs("2026-12-24T10:00:00Z")).result).toEqual([
+      1,
+      "",
+      "error: 1 of the review's 1 findings would be absent: refused, as a file emptied or misread would do it; give --accept-absent if they were taken out (see: /r/docketkit --help)\n",
+    ]);
+  });
   it("reads a rows file with --rows", () => {
     const rows = ran({ "/r/REGISTER.md": FIRST }, ["rows", "/r/REGISTER.md"]).result[1];
     const { result, files } = ran({ "/r/REGISTER.md": rows }, recordArgs("2026-12-23T10:00:00Z", "--rows"));
@@ -112,12 +140,12 @@ describe("record", () => {
   });
   it("refuses a register with a problem, a time before the review's last event, and a review kept in another area", () => {
     expect([
-      ran({ ...STORED, "/r/REGISTER.md": register("| F1 | alice |") }, recordArgs("2026-12-24T10:00:00Z")).result,
+      ran({ ...STORED, "/r/REGISTER.md": register("| F1 | alice |", "| F2 | bob |") }, recordArgs("2026-12-24T10:00:00Z")).result,
       ran({ ...STORED, "/r/REGISTER.md": FIRST }, recordArgs("2026-12-23T09:59:59Z")).result,
       ran({ ...STORED, "/r/REGISTER.md": FIRST }, ["record", "--store", "/s", "--at", "2026-12-24T10:00:00Z", "audio", REVIEW, "/r/REGISTER.md"]).result,
       ran({ "/r/x": "" }, recordArgs("2026-12-24T10:00:00Z")).result,
     ]).toEqual([
-      [1, "/r/REGISTER.md: line 3: 2 cells, the header has 3\n", "error: 1 problem(s) in /r/REGISTER.md, listed above\n"],
+      [1, "/r/REGISTER.md: line 3: 2 cells, the header has 3\n/r/REGISTER.md: line 4: 2 cells, the header has 3\n", "error: 2 problem(s) in /r/REGISTER.md, listed above\n"],
       [1, "", "error: --at 2026-12-23T09:59:59Z is before the review's last event, at 2026-12-23T10:00:00Z\n"],
       [1, "", `error: the review ${REVIEW} is kept in the area parser, not audio\n`],
       [1, "", "error: cannot read /r/REGISTER.md: no such file\n"],
@@ -155,6 +183,9 @@ describe("the store's tree", () => {
       "/s/notes.txt": "x",
       "/s/findings/Audio/2026/2026-12-23-a.jsonl": "",
       "/s/findings/parser/26/2026-12-23-a.jsonl": "",
+      "/s/findings/parser/x2026/2026-12-23-a.jsonl": "",
+      "/s/findings/parser/20260/2026-12-23-a.jsonl": "",
+      "/s/findings/parser/2026/2026-12-23-a.jsonx": "",
       "/s/findings/parser/2026/2025-12-23-a.jsonl": "",
       "/s/findings/parser/2026/2026-12-23-a.txt": "",
       [`${FILE}.tmp-12`]: "",
@@ -167,14 +198,17 @@ describe("the store's tree", () => {
         "/s/notes.txt: not a part of a store",
         "/s/findings/Audio: not an area's name, lower-case letters, digits and hyphens",
         "/s/findings/parser/2026/2025-12-23-a.jsonl: not a review's file of 2026, YYYY-MM-DD-<name>.jsonl",
+        "/s/findings/parser/2026/2026-12-23-a.jsonx: not a review's file of 2026, YYYY-MM-DD-<name>.jsonl",
         "/s/findings/parser/2026/2026-12-23-a.txt: not a review's file of 2026, YYYY-MM-DD-<name>.jsonl",
         "/s/findings/parser/2026/2026-12-23-parser.jsonl: the review 2026-12-23-parser is in the area audio too",
         "/s/findings/parser/2026/2026-12-23-parser.jsonl.tmp-12: not a review's file of 2026, YYYY-MM-DD-<name>.jsonl",
         "/s/findings/parser/2026/2026-12-24-x.jsonl: line 1: not an event as this tool writes one",
+        "/s/findings/parser/20260: not a year",
         "/s/findings/parser/26: not a year",
+        "/s/findings/parser/x2026: not a year",
         "",
       ].join("\n"),
-      "error: 8 problem(s) in the store /s, listed above\n",
+      "error: 11 problem(s) in the store /s, listed above\n",
     ]);
   });
   it("refuses a store with no marker, a directory it cannot list, and a file it cannot read", () => {
@@ -376,6 +410,11 @@ describe("check, status and close on a stored review", () => {
     const { result, files } = ran({ ...recorded, "/r/ROSTER.md": ROSTER }, ["close", "--store", "/s", "--at", "2026-12-24T10:00:00Z", REVIEW, ...TAIL], { [FILE]: { kind: "failed", code: "EIO" } });
     expect([result, files[FILE]]).toEqual([[1, "check --closed: 1 finding(s), each landed, filed or rejected\n", `error: cannot write ${FILE}: the system said EIO\n`], recorded[FILE]]);
   });
+  it("closes nothing on a check of a stored review that passes", () => {
+    const recorded = ran({ "/r/REGISTER.md": register("| F1 | alice | rejected: no |") }, recordArgs("2026-12-23T10:00:00Z")).files;
+    const { result, files } = ran({ ...recorded, "/r/ROSTER.md": ROSTER }, ["check", "--store", "/s", "--closed", REVIEW, ...TAIL]);
+    expect([result, files[FILE]]).toEqual([[0, "check --closed: 1 finding(s), each landed, filed or rejected\n", ""], recorded[FILE]]);
+  });
   it("refuses close before the review's last event, and a review not in the store", () => {
     const open = { ...ran({ "/r/REGISTER.md": register("| F1 | alice | rejected: no |") }, recordArgs("2026-12-23T10:00:00Z")).files, "/r/ROSTER.md": ROSTER };
     expect([ran(open, ["close", "--store", "/s", "--at", "2026-12-22T10:00:00Z", REVIEW, ...TAIL]).result, ran(open, ["status", "--store", "/s", "2026-12-24-none", ...TAIL]).result]).toEqual([
@@ -405,6 +444,8 @@ describe("the store commands' usage", () => {
     [["query", "--store", "/s", "--state", "landed"], "--state landed is not one of open, commit, step, rejected, waits, unread, absent"],
     [["query", "--store", "/s", "x"], "query takes 0 argument(s) after its options, not 1"],
     [["history", "--store", "/s", "--at", "2026-12-23T10:00:00Z", "x"], "history takes no option --at"],
+    [["link", "--rows", "--store", "/s", "--at", "2026-12-23T10:00:00Z", `${REVIEW}/F1`, "2026-11-02-parser/B7"], "link takes no option --rows"],
+    [["query", "--accept-absent", "--store", "/s"], "query takes no option --accept-absent"],
     [["status", "--store", "/s", "--rows", REVIEW, "/r/ROSTER.md", "/c", "main"], "--rows and --store name two sources, give one"],
     [["close", "--store", "/s", REVIEW, "/r/ROSTER.md", "/c", "main"], "close takes --store <dir> and --at <YYYY-MM-DDTHH:MM:SSZ>"],
     [["close", "--at", "2026-12-23T10:00:00Z", REVIEW, "/r/ROSTER.md", "/c", "main"], "close takes --store <dir> and --at <YYYY-MM-DDTHH:MM:SSZ>"],

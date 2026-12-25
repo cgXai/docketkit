@@ -25,6 +25,11 @@ describe("recordsOf", () => {
     const sorted = ["audio 2026-12-22-d", "audio 2026-12-25-c", "parser 2026-12-23-a", "parser 2026-12-24-b"];
     expect([order(files), order(files.toReversed())]).toEqual([sorted, sorted]);
   });
+  it("orders a review's records by line, whatever order its findings come in", () => {
+    const parts = (id: string, line: number): ReviewFile["events"][number] => ({ finding: `2026-12-23-a/${id}`, n: 1, time: "2026-12-23T10:00:00Z", kind: "row", parts: [{ id, line, owner: undefined, disposition: { kind: "open" }, commits: [], after: [], beside: [] }] });
+    const given: ReviewFile = { area: "parser", review: "2026-12-23-a", path: "/s/findings/parser/2026/2026-12-23-a.jsonl", events: [parts("A1", 9), parts("B2", 4), parts("C3", 6)] };
+    expect(recordsOf([given], { area: undefined, review: undefined, state: undefined, owner: undefined }).map((record) => record.line)).toEqual([4, 6, 9]);
+  });
 });
 
 describe("exported", () => {
@@ -88,6 +93,13 @@ describe("exported", () => {
   });
 });
 
+describe("the GFM table's lists", () => {
+  it("escapes each item of a list once, joined by <br>", () => {
+    const record: FindingRecord = { finding: "2026-12-23-parser/F1", area: "parser", review: "2026-12-23-parser", line: 3, state: "open", owner: "alice", disposition: "open", reviewClosed: false, time: "2026-12-23T10:00:00Z", sameAs: ["2026-11-02-parser/B|7", "2026-11-03-parser/C1"], cells: ["a|b"] };
+    expect(exported([record], "markdown").split("\n")[2]).toBe("| 2026-12-23-parser/F1 | parser | 2026-12-23-parser | 3 | open | alice | open |  | 2026-12-23T10:00:00Z | 2026-11-02-parser/B\\|7<br>2026-11-03-parser/C1 | a\\|b |");
+  });
+});
+
 describe("csvField and markdownCell", () => {
   it.each([
     ["plain", "plain"],
@@ -124,6 +136,26 @@ describe("export", () => {
     expect([ran(["export", "--store", "/s", "--format", "txt"]), ran(["export", "--store", "/s", "--format", "jsonl", "--state", "absent"])]).toEqual([
       [0, "2026-12-23-parser/F1 (parser, line 3): open, alice: open; at 2026-12-23T10:00:00Z\n", ""],
       [0, "", ""],
+    ]);
+  });
+  it("filters by area, review and owner", () => {
+    const one = "2026-12-23-parser/F1 (parser, line 3): open, alice: open; at 2026-12-23T10:00:00Z\n";
+    expect([
+      ran(["export", "--store", "/s", "--format", "txt", "--area", "parser"]),
+      ran(["export", "--store", "/s", "--format", "txt", "--area", "audio"]),
+      ran(["export", "--store", "/s", "--format", "txt", "--review", "2026-12-23-parser"]),
+      ran(["export", "--store", "/s", "--format", "txt", "--review", "2026-12-24-parser"]),
+      ran(["export", "--store", "/s", "--format", "txt", "--owner", "alice"]),
+      ran(["export", "--store", "/s", "--format", "txt", "--owner", "bob"]),
+      ran(["export", "--store", "/s", "--format", "txt", "--state", "open"]),
+    ]).toEqual([
+      [0, one, ""],
+      [0, "", ""],
+      [0, one, ""],
+      [0, "", ""],
+      [0, one, ""],
+      [0, "", ""],
+      [0, one, ""],
     ]);
   });
   it("refuses a format it does not write, and no format", () => {

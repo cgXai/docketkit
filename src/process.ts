@@ -45,6 +45,12 @@ function readBounded(path: string, limit: ReadLimit): Read {
   }
 }
 
+/** Why the system refused a write or a listing, from the error node gives: denied, or its code kept. */
+export function refusalOf(error: unknown): { readonly kind: "denied" } | { readonly kind: "failed"; readonly code: string } {
+  const code = codeOf(error);
+  return code === "EACCES" || code === "EPERM" ? { kind: "denied" } : { kind: "failed", code };
+}
+
 /** The names of a directory, sorted in UTF-16 order, or why it was not listed: a file in its place is not a directory. */
 function listed(path: string): Listing {
   try {
@@ -54,14 +60,15 @@ function listed(path: string): Listing {
     return { kind: "names", names: readdirSync(path).toSorted() };
   } catch (error) {
     const code = codeOf(error);
-    return code === "ENOENT" || code === "ENOTDIR" ? { kind: "missing" } : code === "EACCES" || code === "EPERM" ? { kind: "denied" } : { kind: "failed", code };
+    return code === "ENOENT" || code === "ENOTDIR" ? { kind: "missing" } : refusalOf(error);
   }
 }
 
 /**
  * A file's text replaced whole: written beside it under a name of its own, then renamed over it,
  * which a reader sees at once, so that no read meets half a file; its directories made first. A
- * write that fails leaves the old file, and removes the text written beside it.
+ * write that fails leaves the old file, and removes what stands beside it under that name, a
+ * leftover of a write that stopped included, so that the next write can succeed.
  */
 function written(path: string, text: string, pid: number): Unwritten {
   const beside = `${path}.tmp-${String(pid)}`;
@@ -71,13 +78,12 @@ function written(path: string, text: string, pid: number): Unwritten {
     renameSync(beside, path);
     return undefined;
   } catch (error) {
-    const code = codeOf(error);
     try {
-      rmSync(beside, { force: true });
+      rmSync(beside);
     } catch {
-      // Nothing was written beside it: its directory could not be made. The error kept is the write's.
+      // Nothing stands beside it: its directory could not be made. The error kept is the write's.
     }
-    return code === "EACCES" || code === "EPERM" ? { kind: "denied" } : { kind: "failed", code };
+    return refusalOf(error);
   }
 }
 

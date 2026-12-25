@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { READ_LIMITS, unreadCause } from "../src/io.ts";
-import { processIo, unreadOf, withoutGit } from "../src/process.ts";
+import { processIo, refusalOf, unreadOf, withoutGit } from "../src/process.ts";
 
 /** The test's own directory. */
 let scratch = "";
@@ -143,6 +143,23 @@ describe("the real process", () => {
       { kind: "failed", code: "ELOOP" },
     ]);
   });
+  it("tells a refusal from each code the system gives: denied, or the code kept", () => {
+    expect([refusalOf({ code: "EACCES" }), refusalOf({ code: "EPERM" }), refusalOf({ code: "EIO" }), refusalOf(new Error("no code"))]).toStrictEqual([{ kind: "denied" }, { kind: "denied" }, { kind: "failed", code: "EIO" }, { kind: "failed", code: "unknown" }]);
+  });
+  it("refuses to write over a leftover beside the file, then removes it, so that the next write succeeds", () => {
+    const io = real({});
+    const path = join(scratch, "file");
+    writeFileSync(path, "old");
+    writeFileSync(`${path}.tmp-${String(process.pid)}`, "a write that stopped");
+    expect([io.write(path, "new"), readFileSync(path, "utf8"), readdirSync(scratch), io.write(path, "new"), readFileSync(path, "utf8"), readdirSync(scratch)]).toStrictEqual([
+      { kind: "failed", code: "EEXIST" },
+      "old",
+      ["file"],
+      undefined,
+      "new",
+      ["file"],
+    ]);
+  });
   it("replaces a file whole, its directories made first, leaving nothing beside it", () => {
     const io = real({});
     const path = join(scratch, "a", "b", "file");
@@ -168,6 +185,8 @@ describe("the real process", () => {
         { kind: "failed", code: "EISDIR" },
         [],
       ]);
+      // A rename refused leaves nothing beside the directory it could not replace.
+      expect(readdirSync(scratch).toSorted()).toStrictEqual(["closed", "dir", "plain"]);
     } finally {
       chmodSync(join(scratch, "closed"), 0o700);
     }

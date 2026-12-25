@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readRegister, type RegisterRead } from "../src/registers/read.ts";
-import { readRows, rowsText } from "../src/registers/rows.ts";
+import { readRows, rowJson, rowsText } from "../src/registers/rows.ts";
 
 /** A register holding every kind of disposition, an owner left out, a commit column, a finding in two parts and a table skipped. */
 const REGISTER = [
@@ -92,7 +92,9 @@ describe("readRows", () => {
       refused('{"format":"docketkit-rows","version":"1","skipped":[]}'),
       refused('{"format":"docketkit-rows","version":1}'),
       refused('{"format":"docketkit-rows","version":1,"skipped":[],"extra":0}'),
+      refused('{"format":"docketkit-rows","version":1,"extra":[]}'),
       refused('{"format":"docketkit-rows","version":1,"skipped":[3,3]}'),
+      refused('{"format":"docketkit-rows","version":1,"skipped":[5,2]}'),
       refused('{"format":"docketkit-rows","version":1,"skipped":[0]}'),
       refused('{"format":"docketkit-rows","version":1,"skipped":[1.5]}'),
       refused('{"format":"docketkit-rows","version":1,"skipped":"1"}'),
@@ -105,6 +107,8 @@ describe("readRows", () => {
       ['line 1: version "1", where this tool reads version 1'],
       ["line 1: the header holds format, version and skipped, no other key"],
       ["line 1: the header holds format, version and skipped, no other key"],
+      ["line 1: the header holds format, version and skipped, no other key"],
+      ["line 1: skipped is not a list of lines from 1, increasing"],
       ["line 1: skipped is not a list of lines from 1, increasing"],
       ["line 1: skipped is not a list of lines from 1, increasing"],
       ["line 1: skipped is not a list of lines from 1, increasing"],
@@ -113,6 +117,33 @@ describe("readRows", () => {
       ["line 1: not an object"],
       ["line 1: not JSON"],
     ]);
+  });
+  it("reads a header's skipped lines, each after the one before it", () => {
+    const read = readRows(`{"format":"docketkit-rows","version":1,"skipped":[2,5]}\n${row()}\n`);
+    expect(read).toStrictEqual({ rows: [{ id: "F1", line: 3, owner: "alice", disposition: { kind: "open" }, commits: [], after: [], beside: [] }], problems: [], skipped: [2, 5] });
+  });
+  it("gives no row and no skipped line with a file it refuses before its rows", () => {
+    expect([readRows(""), readRows(`\n${row()}\n`), readRows(`{"format":"other","version":1,"skipped":[2]}\n${row()}\n`)]).toStrictEqual([
+      { rows: [], problems: ["line 1: no header"], skipped: [] },
+      { rows: [], problems: ["line 1: an empty line"], skipped: [] },
+      { rows: [], problems: ["line 1: not a rows file: its format is not docketkit-rows"], skipped: [] },
+    ]);
+  });
+  it("reads a last line without its newline too, and says each problem in the file's order", () => {
+    expect([problems(`${HEADER}\n{`), problems(`${HEADER}\n{\n{`)]).toEqual([
+      ["line 2: no newline at its end", "line 2: not JSON"],
+      ["line 2: not JSON", "line 3: no newline at its end", "line 3: not JSON"],
+    ]);
+  });
+  it("refuses a kind that is not a text, and a step's card that is not a number", () => {
+    expect(problems(rows(row({ disposition: { kind: ["open"] } }), row({ line: 4, disposition: { kind: "step", card: "1", step: 2 } })))).toEqual([
+      "line 2: the disposition is not an object with a kind open, commit, step, rejected, waits or unread",
+      "line 3: the disposition step holds kind, card and step, numbers, and may hold quote, a text",
+    ]);
+  });
+  it("reads and writes a step without a quote as holding no quote at all", () => {
+    const step = { kind: "step", card: 1, step: 2 } as const;
+    expect([readRows(rows(row({ disposition: step }))).rows[0]?.disposition, rowJson({ id: "F1", line: 3, owner: undefined, disposition: step, commits: [], after: [], beside: [] })["disposition"]]).toStrictEqual([step, step]);
   });
   it("refuses a row that is no JSON object, or holds a key too many or too few", () => {
     const noId = { line: 3, owner: "alice", disposition: { kind: "open" }, commits: [], after: [], beside: [] };

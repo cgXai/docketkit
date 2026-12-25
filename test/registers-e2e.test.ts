@@ -119,6 +119,11 @@ describe("the tool, through its launcher and real git", () => {
     expect(run(["close", "--store", store, "--at", "2026-12-24T11:00:00Z", "2026-12-23-parser", rosterPath, repo, "main"])).toEqual([0, "check --closed: 3 finding(s), each landed, filed or rejected\nclose: 2026-12-23-parser closed\n", ""]);
     expect([run(["export", "--store", store, "--format", "csv"])[1].split("\r\n").length, readdirSync(join(store, "findings", "parser", "2026"))]).toEqual([5, ["2026-12-23-parser.jsonl"]]);
   });
+  it("begins a store in a directory that exists and is empty", () => {
+    const store = join(scratch, "empty");
+    mkdirSync(store);
+    expect([run(["record", "--store", store, "--at", "2026-12-23T10:00:00Z", "parser", "2026-12-23-parser", registerPath]), readdirSync(store)]).toEqual([[0, "record: 2026-12-23-parser: 3 new, 0 changed, 0 absent\n", ""], ["docketkit-store.json", "findings"]]);
+  });
   it("names a checkout git cannot read", () => {
     // git's own words, the same since git 1.8.
     expect(run(["normalise", registerPath, join(scratch, "sub")])).toEqual([1, "", `error: cannot read the git repository ${join(scratch, "sub")}: fatal: not a git repository (or any of the parent directories): .git\n`]);

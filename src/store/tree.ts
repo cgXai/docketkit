@@ -59,8 +59,11 @@ export function readStore(io: Io, store: string): StoreRead {
     return { kind: "refused", problems: [`cannot list ${escaped(store, PRINTED)}: ${unlistedCause(root)}`] };
   }
   const marker = io.read(`${store}/${MARKER}`, READ_LIMITS.text);
-  if (marker.kind !== "text" || marker.text !== MARKER_TEXT) {
-    return { kind: "refused", problems: [`${escaped(store, PRINTED)} is not a store: its ${MARKER} is ${marker.kind === "text" ? "not this tool's, version 1" : unreadCause(marker)}`] };
+  if (marker.kind !== "text") {
+    return { kind: "refused", problems: [`${escaped(store, PRINTED)} is not a store: its ${MARKER} is ${unreadCause(marker)}`] };
+  }
+  if (marker.text !== MARKER_TEXT) {
+    return { kind: "refused", problems: [`${escaped(store, PRINTED)} is not a store: its ${MARKER} is not this tool's, version 1`] };
   }
   const problems = root.names.filter((name) => name !== MARKER && name !== "findings").map((name) => `${escaped(`${store}/${name}`, PRINTED)}: not a part of a store`);
   const files: ReviewFile[] = [];

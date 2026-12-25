@@ -7,6 +7,7 @@
 import { shown } from "../escaped.ts";
 import type { Row } from "../registers/read.ts";
 import { written } from "../registers/status.ts";
+import { compared } from "./events.ts";
 import { stateOf, type Finding } from "./state.ts";
 import type { ReviewFile } from "./tree.ts";
 
@@ -63,11 +64,6 @@ function recordOf(file: ReviewFile, closed: boolean, finding: Finding, part: Row
     sameAs: finding.sameAs,
     cells: part.beside,
   };
-}
-
-/** Text compared in UTF-16 order: -1, 0 or 1. */
-function compared(one: string, other: string): number {
-  return one === other ? 0 : one < other ? -1 : 1;
 }
 
 /** The records of every part of the store's findings that matches every filter given, by area, review and line. */

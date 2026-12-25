@@ -10,18 +10,18 @@ import { escaped } from "../escaped.ts";
 import { PRINTED, type Row } from "../registers/read.ts";
 import { isObject, parsed, rowJson, rowOf } from "../registers/rows.ts";
 
-/** A review's name: its day, `YYYY-MM-DD`, then a slug of lower-case letters, digits and hyphens. */
-const REVIEW = /^(\d{4})-(\d{2})-(\d{2})-[a-z0-9][a-z0-9-]{0,63}$/u;
-
 /** An area's name: a slug of lower-case letters, digits and hyphens. */
 const AREA = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
-/** A time as the store writes it: UTC, to the second. */
-const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
+/** Text compared in UTF-16 order: -1, 0 or 1. */
+export function compared(one: string, other: string): number {
+  return Number(one > other) - Number(one < other);
+}
 
 /** Whether `day`, written `YYYY-MM-DD`, is a day of the calendar. */
 export function isDay(day: string): boolean {
-  const parts = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(day);
+  // The day the parts make is compared with the text itself, which refuses anything around them.
+  const parts = /(\d{4})-(\d{2})-(\d{2})/u.exec(day);
   if (parts === null) {
     return false;
   }
@@ -31,9 +31,9 @@ export function isDay(day: string): boolean {
   return date.toISOString().slice(0, 10) === day;
 }
 
-/** Whether a text is a review's name, its day a day of the calendar. */
+/** Whether a text is a review's name: its day, `YYYY-MM-DD`, a day of the calendar, a hyphen, then a slug as an area's name is. */
 export function isReview(name: string): boolean {
-  return REVIEW.test(name) && isDay(name.slice(0, 10));
+  return isDay(name.slice(0, 10)) && name.slice(10, 11) === "-" && isArea(name.slice(11));
 }
 
 /** Whether a text is an area's name. */
@@ -41,10 +41,10 @@ export function isArea(name: string): boolean {
   return AREA.test(name);
 }
 
-/** Whether a text is a time as the store writes one, a real second of the calendar. */
+/** Whether a text is a time as the store writes one, `YYYY-MM-DDTHH:MM:SSZ`: a real second of the calendar, in the very form `toISOString` writes it but for its milliseconds. */
 export function isTime(time: string): boolean {
   const date = new Date(time);
-  return TIME.test(time) && isDay(time.slice(0, 10)) && !Number.isNaN(date.getTime()) && date.toISOString() === `${time.slice(0, 19)}.000Z`;
+  return !Number.isNaN(date.getTime()) && date.toISOString().replace(".000Z", "Z") === time;
 }
 
 /** The review a finding's id names: what comes before its first slash, or the whole id for the review's own events. */
@@ -56,7 +56,8 @@ export function reviewOf(finding: string): string {
 /** Whether a text is a finding's id: a review's name, a slash, then the row's id, not empty. */
 export function isFinding(finding: string): boolean {
   const review = reviewOf(finding);
-  return review !== finding && isReview(review) && finding.length > review.length + 1;
+  // An id with no slash is its own review's name, no longer than it.
+  return isReview(review) && finding.length > review.length + 1;
 }
 
 /** An event of a review's file. */
@@ -89,10 +90,8 @@ export function eventLine(event: Event): string {
 
 /** The order of a file's lines: by finding, in UTF-16 order, then by number. */
 export function byFindingThenNumber(one: Event, other: Event): number {
-  if (one.finding !== other.finding) {
-    return one.finding < other.finding ? -1 : 1;
-  }
-  return one.n - other.n;
+  const byFinding = compared(one.finding, other.finding);
+  return byFinding === 0 ? one.n - other.n : byFinding;
 }
 
 /** A file's text: each event's line, sorted, each ending with a newline. */
@@ -152,6 +151,7 @@ function eventOf(value: unknown): Event | undefined {
  */
 function misplaced(event: Event, review: string, last: Event | undefined, closed: boolean): string | undefined {
   const own = event.finding === review;
+  const lastKind = last?.kind;
   if (!own && reviewOf(event.finding) !== review) {
     return `the finding ${escaped(event.finding, PRINTED)} is not of the review ${review}`;
   }
@@ -173,7 +173,13 @@ function misplaced(event: Event, review: string, last: Event | undefined, closed
   switch (event.kind) {
     case "row": {
       const id = event.finding.slice(review.length + 1);
-      const ordered = event.parts.every((part, index) => part.id === id && (index === 0 || part.line > Number(event.parts[index - 1]?.line)));
+      // A line is a whole number from 1, so that the first part follows 0.
+      let before = 0;
+      const ordered = event.parts.every((part) => {
+        const follows = part.id === id && part.line > before;
+        before = part.line;
+        return follows;
+      });
       return event.parts.length > 0 && ordered ? undefined : "its parts are not the finding's rows, in their order";
     }
     case "same-as":
@@ -183,7 +189,7 @@ function misplaced(event: Event, review: string, last: Event | undefined, closed
     case "reopened":
       return closed ? undefined : "reopened, never closed";
     case "absent":
-      return last?.kind === "absent" ? "absent again" : undefined;
+      return lastKind === "absent" ? "absent again" : undefined;
   }
 }
 

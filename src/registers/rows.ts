@@ -75,13 +75,15 @@ export function parsed(line: string): { readonly value: unknown } | undefined {
     const value: unknown = JSON.parse(line);
     return { value };
   } catch {
-    return undefined;
+    // Not JSON: told below.
   }
+  return undefined;
 }
 
 /** Whether a value is a whole number from 1, as a line number is. */
 function isLine(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+  // `Number.isSafeInteger` holds of numbers alone.
+  return Number.isSafeInteger(value) && Number(value) >= 1;
 }
 
 /** Whether a value is a list of texts. */
@@ -245,60 +247,59 @@ export function readRows(text: string): RegisterRead {
   const lines = text.split("\n");
   // A file ending with its newline splits into its lines and one empty string after them.
   const last = lines.pop();
-  const problems: string[] = [];
+  // Each problem with the number of its line, so that they are said in the file's order.
+  const problems: { readonly line: number; readonly text: string }[] = [];
   if (last !== "") {
-    problems.push(`line ${String(lines.length + 1)}: no newline at its end`);
+    problems.push({ line: lines.length + 1, text: "no newline at its end" });
     lines.push(String(last));
   }
-  const at = (index: number): string => `line ${String(index + 1)}`;
   const shaped = lines.map((line, index): { readonly value: unknown } | undefined => {
     const problem = line.includes("\r") ? "a carriage return" : line === "" ? "an empty line" : undefined;
     if (problem !== undefined) {
-      problems.push(`${at(index)}: ${problem}`);
+      problems.push({ line: index + 1, text: problem });
       return undefined;
     }
     const value = parsed(line);
     if (value === undefined) {
-      problems.push(`${at(index)}: not JSON`);
+      problems.push({ line: index + 1, text: "not JSON" });
     }
     return value;
   });
+  const said = (): readonly string[] => problems.toSorted((one, other) => one.line - other.line).map((problem) => `line ${String(problem.line)}: ${problem.text}`);
   const [header, ...entries] = shaped;
   if (header === undefined) {
-    return { rows: [], problems, skipped: [] };
+    return { rows: [], problems: said(), skipped: [] };
   }
   const skipped = headerOf(header.value);
   if (typeof skipped === "string") {
-    return { rows: [], problems: [...problems, `line 1: ${skipped}`], skipped: [] };
+    problems.push({ line: 1, text: skipped });
+    return { rows: [], problems: said(), skipped: [] };
   }
   const rows: Row[] = [];
   const seen = new Map<string, number>();
   let previous: string | undefined;
   for (const [offset, entry] of entries.entries()) {
-    const index = offset + 1;
+    const line = offset + 2;
     if (entry === undefined) {
       continue;
     }
     const row = rowOf(entry.value);
-    const before = rows.at(-1)?.line;
-    const earlier = typeof row === "string" ? undefined : seen.get(row.id);
     if (typeof row === "string") {
-      problems.push(`${at(index)}: ${row}`);
-    } else if (before !== undefined && row.line <= before) {
-      problems.push(`${at(index)}: its line ${String(row.line)} is not after ${String(before)}`);
+      problems.push({ line, text: row });
+      continue;
+    }
+    // A line is a whole number from 1, so that the first row follows 0.
+    const before = rows.at(-1)?.line ?? 0;
+    const earlier = seen.get(row.id);
+    if (row.line <= before) {
+      problems.push({ line, text: `its line ${String(row.line)} is not after ${String(before)}` });
     } else if (earlier !== undefined && row.id !== previous) {
-      problems.push(`${at(index)}: ${quoted(row.id)} already on line ${String(earlier)}, apart from its rows`);
+      problems.push({ line, text: `${quoted(row.id)} already on line ${String(earlier)}, apart from its rows` });
     } else {
-      seen.set(row.id, earlier ?? index + 1);
+      seen.set(row.id, earlier ?? line);
       previous = row.id;
       rows.push(row);
     }
   }
-  const sorted = problems.toSorted((one, other) => lineOf(one) - lineOf(other));
-  return { rows, problems: rows.length === 0 && sorted.length === 0 ? ["no row after the header"] : sorted, skipped };
-}
-
-/** The line a problem opens with. */
-function lineOf(problem: string): number {
-  return Number(/^line (\d+)/u.exec(problem)?.[1]);
+  return { rows, problems: rows.length === 0 && problems.length === 0 ? ["no row after the header"] : said(), skipped };
 }

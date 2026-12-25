@@ -165,6 +165,12 @@ function textOf(io: Io, path: string, limit: ReadLimit = READ_LIMITS.text): stri
   return read.kind === "text" ? read.text : fail(io, `cannot read ${escaped(path, PRINTED)}: ${unreadCause(read)}`, 1);
 }
 
+/** A register read from its file, Markdown or rows (`rows`), or the exit code of the error naming the file. */
+function registerAt(io: Io, path: string, rows: boolean): RegisterRead | number {
+  const text = textOf(io, path, rows ? READ_LIMITS.rows : READ_LIMITS.text);
+  return typeof text === "number" ? text : rows ? readRows(text) : readRegister(text);
+}
+
 /** Prints each problem a file has, after its path, and the summary; the exit code, or 0 when there is none. */
 function problemsOf(io: Io, files: readonly (readonly [string, RegisterRead | RosterRead])[]): number {
   // Each problem quotes its untrusted parts bounded and escaped where it is built, so that its own words always show.
@@ -523,16 +529,17 @@ export function registersCommand(io: Io, invoked: string, args: readonly string[
   if (typeof stored === "number") {
     return stored;
   }
-  const registerText = stored === undefined ? textOf(io, registerPath, options.rows ? READ_LIMITS.rows : READ_LIMITS.text) : "";
-  if (typeof registerText === "number") {
-    return registerText;
+  const register = stored === undefined ? registerAt(io, registerPath, options.rows) : stored.read;
+  if (typeof register === "number") {
+    return register;
   }
   const rosterText = textOf(io, rosterPath);
   if (typeof rosterText === "number") {
     return rosterText;
   }
-  const register = stored?.read ?? (options.rows ? readRows(registerText) : readRegister(registerText));
   const named = stored?.file.path ?? registerPath;
+  // The review a close closes: `close` alone, and only from a store, as `sourceError` requires.
+  const closes = closing ? stored?.file : undefined;
   const roster = readRoster(rosterText);
   const refused = problemsOf(io, [
     [named, register],
@@ -554,7 +561,7 @@ export function registersCommand(io: Io, invoked: string, args: readonly string[
   const strays = straysOf(register.rows, resolver(io, histories.map(([checkout]) => checkout)), found);
   if (command === "check" || command === "close") {
     const checked = check(io, register, { roster: roster.owners, subjects, boards, refs, closed: options.closed || closing, found, since, strays }, { bin, register: named, checkout: given[3], rows: options.rows || stored !== undefined });
-    return checked !== 0 || stored === undefined || !closing ? checked : closeReview(io, stored.file, String(options.at));
+    return checked !== 0 || closes === undefined ? checked : closeReview(io, closes, String(options.at));
   }
   const status = statusOf(register.rows, roster.owners, subjects, boards, found, strays);
   const lines = tsv ? tsvLines(given[1], register.rows, status, landings) : statusLines(status, roster.owners, refs, boards, since, strays);

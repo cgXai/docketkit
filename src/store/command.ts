@@ -11,7 +11,7 @@ import { PRINTED, readRegister, type RegisterRead, type Row } from "../registers
 import { readRows, rowJson } from "../registers/rows.ts";
 import { written } from "../registers/status.ts";
 import { tsvField } from "../registers/tsv.ts";
-import { eventsText, isArea, isFinding, isReview, isTime, reviewOf, type Event } from "./events.ts";
+import { compared, eventsText, isArea, isFinding, isReview, isTime, reviewOf, type Event } from "./events.ts";
 import { exported, FORMATS, isFormat, recordsOf, type Filters } from "./export.ts";
 import { presentRows, stateOf, type Finding, type ReviewState } from "./state.ts";
 import { MARKER, MARKER_TEXT, readStore, reviewPath, type ReviewFile } from "./tree.ts";
@@ -38,14 +38,17 @@ export function storeUsage(bin: string): readonly string[] {
   ];
 }
 
-/** The options each store command takes: those that carry a value, and the flags. */
-const TAKES: Readonly<Record<StoreCommand, { readonly values: readonly string[]; readonly flags: readonly string[] }>> = {
-  record: { values: ["--store", "--at"], flags: ["--rows", "--accept-absent"] },
-  link: { values: ["--store", "--at"], flags: [] },
-  history: { values: ["--store"], flags: [] },
-  query: { values: ["--store", "--area", "--review", "--state", "--owner"], flags: [] },
-  export: { values: ["--store", "--format", "--area", "--review", "--state", "--owner"], flags: [] },
+/** The options each store command takes that carry a value. */
+const TAKES: Readonly<Record<StoreCommand, readonly string[]>> = {
+  record: ["--store", "--at"],
+  link: ["--store", "--at"],
+  history: ["--store"],
+  query: ["--store", "--area", "--review", "--state", "--owner"],
+  export: ["--store", "--format", "--area", "--review", "--state", "--owner"],
 };
+
+/** The flags a store command takes: `record`'s alone. */
+const FLAGS: Readonly<Partial<Record<StoreCommand, readonly string[]>>> = { record: ["--rows", "--accept-absent"] };
 
 /** The arguments each store command takes after its options. */
 const ARITY: Readonly<Record<StoreCommand, number>> = { record: 3, link: 2, history: 1, query: 0, export: 0 };
@@ -54,8 +57,6 @@ const ARITY: Readonly<Record<StoreCommand, number>> = { record: 3, link: 2, hist
 interface Parsed {
   /** The store, given by `--store`. */
   readonly store: string;
-  /** The time given by `--at`, or the empty text for a command that takes none. */
-  readonly at: string;
   /** Each option given a value, by its name. */
   readonly values: ReadonlyMap<string, string>;
   /** Each flag given. */
@@ -66,7 +67,7 @@ interface Parsed {
 
 /** A store command's options, or why they are not in its form: unknown, given twice, short of a value, `--store` missing, or a count of arguments not the command's. */
 function parsedOf(command: StoreCommand, args: readonly string[]): Parsed | string {
-  const { values: valued, flags: flagged } = TAKES[command];
+  const valued = TAKES[command];
   const values = new Map<string, string>();
   const flags = new Set<string>();
   let at = 0;
@@ -74,7 +75,7 @@ function parsedOf(command: StoreCommand, args: readonly string[]): Parsed | stri
     if (values.has(option) || flags.has(option)) {
       return `${option} given twice`;
     }
-    if (flagged.includes(option)) {
+    if (FLAGS[command]?.includes(option) === true) {
       flags.add(option);
       at += 1;
     } else if (valued.includes(option)) {
@@ -96,11 +97,15 @@ function parsedOf(command: StoreCommand, args: readonly string[]): Parsed | stri
   if (valued.includes("--format") && !values.has("--format")) {
     return `${command} takes --format <${FORMATS.join("|")}>`;
   }
-  const time = values.get("--at");
-  if (valued.includes("--at") && time === undefined) {
+  if (valued.includes("--at") && !values.has("--at")) {
     return `${command} takes --at <YYYY-MM-DDTHH:MM:SSZ>, the time it records, as \`date -u +%FT%TZ\` prints it`;
   }
-  return rest.length === ARITY[command] ? { store, at: time ?? "", values, flags, rest } : `${command} takes ${String(ARITY[command])} argument(s) after its options, not ${String(rest.length)}`;
+  return rest.length === ARITY[command] ? { store, values, flags, rest } : `${command} takes ${String(ARITY[command])} argument(s) after its options, not ${String(rest.length)}`;
+}
+
+/** The time `--at` gave, which `parsedOf` requires of the commands that record one. */
+function timeOf(parsed: Parsed): string {
+  return String(parsed.values.get("--at"));
 }
 
 /** Why a path given cannot be used as given, or `undefined`: absolute, and holding no character `shown` writes as its code. */
@@ -111,23 +116,25 @@ function unusable(path: string): string | undefined {
   return path.startsWith("/") ? undefined : `${escaped(path, PRINTED)} is not an absolute path`;
 }
 
-/** A value of a store command checked against its form, or why it is not in it. */
-function formError(parsed: Parsed): string | undefined {
-  const at = parsed.values.get("--at");
-  const area = parsed.values.get("--area");
-  const review = parsed.values.get("--review");
-  const state = parsed.values.get("--state");
-  return (
-    unusable(parsed.store) ??
-    (at === undefined || isTime(at) ? undefined : `--at ${escaped(at, PRINTED)} is not a time YYYY-MM-DDTHH:MM:SSZ`) ??
-    (area === undefined || isArea(area) ? undefined : `--area ${escaped(area, PRINTED)} is not an area's name, lower-case letters, digits and hyphens`) ??
-    (review === undefined || isReview(review) ? undefined : `--review ${escaped(review, PRINTED)} is not a review's name, YYYY-MM-DD-<name>`) ??
-    (state === undefined || STATES.some((one) => one === state) ? undefined : `--state ${escaped(state, PRINTED)} is not one of ${STATES.join(", ")}`)
-  );
-}
-
 /** The states a query filters by: a disposition's kind, or absent. */
 const STATES = ["open", "commit", "step", "rejected", "waits", "unread", "absent"] as const;
+
+/** The options whose value has a form: each with its check, and the words of its form. */
+const FORMS: readonly (readonly [string, (value: string) => boolean, string])[] = [
+  ["--at", isTime, "a time YYYY-MM-DDTHH:MM:SSZ"],
+  ["--area", isArea, "an area's name, lower-case letters, digits and hyphens"],
+  ["--review", isReview, "a review's name, YYYY-MM-DD-<name>"],
+  ["--state", (value) => STATES.some((one) => one === value), `one of ${STATES.join(", ")}`],
+];
+
+/** A value of a store command checked against its form, or why it is not in it. */
+function formError(parsed: Parsed): string | undefined {
+  const refused = FORMS.find(([option, holds]) => {
+    const value = parsed.values.get(option);
+    return value !== undefined && !holds(value);
+  });
+  return unusable(parsed.store) ?? (refused === undefined ? undefined : `${refused[0]} ${escaped(String(parsed.values.get(refused[0])), PRINTED)} is not ${refused[2]}`);
+}
 
 /** Prints each problem of the store and the summary; the exit code. */
 function refusedStore(io: Io, store: string, problems: readonly string[]): number {
@@ -190,7 +197,8 @@ function record(io: Io, parsed: Parsed, help: string): number {
   const area = String(parsed.rest[0]);
   const review = String(parsed.rest[1]);
   const registerPath = String(parsed.rest[2]);
-  const { store, at } = parsed;
+  const { store } = parsed;
+  const at = timeOf(parsed);
   const usage = !isArea(area) ? `${escaped(area, PRINTED)} is not an area's name, lower-case letters, digits and hyphens` : !isReview(review) ? `${escaped(review, PRINTED)} is not a review's name, YYYY-MM-DD-<name>` : unusable(registerPath);
   if (usage !== undefined) {
     return fail(io, `${usage} ${help}`, 2);
@@ -209,12 +217,13 @@ function record(io: Io, parsed: Parsed, help: string): number {
   if (read.kind === "refused") {
     return refusedStore(io, store, read.problems);
   }
-  const files = read.kind === "read" ? read.files : [];
-  const kept = files.find((file) => file.review === review);
+  const kept = read.kind === "read" ? read.files.find((file) => file.review === review) : undefined;
   if (kept !== undefined && kept.area !== area) {
     return fail(io, `the review ${review} is kept in the area ${kept.area}, not ${area}`, 1);
   }
-  const state = stateOf(kept?.events ?? []);
+  // The review's events so far, which the file written begins with.
+  const prior = kept?.events ?? [];
+  const state = stateOf(prior);
   const late = beforeLast(at, state);
   if (late !== undefined) {
     return fail(io, late, 1);
@@ -243,7 +252,7 @@ function record(io: Io, parsed: Parsed, help: string): number {
   if (begun !== undefined) {
     return fail(io, `cannot begin the store ${escaped(store, PRINTED)}: ${begun.kind === "denied" ? "permission denied" : `the system said ${escaped(begun.code, 40)}`}`, 1);
   }
-  const code = writeFile(io, reviewPath(store, area, review), [...(kept?.events ?? []), ...reopened, ...events]);
+  const code = writeFile(io, reviewPath(store, area, review), [...prior, ...reopened, ...events]);
   if (code === 0) {
     io.out(summary);
   }
@@ -274,7 +283,7 @@ function findingIn(file: ReviewFile, finding: string): Finding | undefined {
 function link(io: Io, parsed: Parsed, help: string): number {
   const finding = String(parsed.rest[0]);
   const earlier = String(parsed.rest[1]);
-  const { at } = parsed;
+  const at = timeOf(parsed);
   const files = storeFiles(io, parsed.store);
   if (typeof files === "number") {
     return files;
@@ -322,16 +331,6 @@ function said(event: Event): string {
   }
 }
 
-/** The order `history` prints events in: by time, then a finding's before its review's own, then by number. */
-function inTime(review: string): (one: Event, other: Event) => number {
-  return (one, other) => {
-    if (one.time !== other.time) {
-      return one.time < other.time ? -1 : 1;
-    }
-    const owns = Number(one.finding === review) - Number(other.finding === review);
-    return owns === 0 ? one.n - other.n : owns;
-  };
-}
 
 /**
  * `history --store <dir> <finding>`: prints a header, then each event of the finding and of its
@@ -352,7 +351,9 @@ function history(io: Io, parsed: Parsed, help: string): number {
   if (findingIn(file, finding) === undefined) {
     return fail(io, `no finding ${escaped(finding, PRINTED)} in the store`, 1);
   }
-  const events = file.events.filter((event) => event.finding === finding || event.finding === file.review).toSorted(inTime(file.review));
+  // A file holds its events by finding then number: the finding's, then its review's own, each in
+  // its numbers' order, sorted by time alone, which keeps that order among events of one second.
+  const events = [...file.events.filter((event) => event.finding === finding), ...file.events.filter((event) => event.finding === file.review)].toSorted((one, other) => compared(one.time, other.time));
   const lines = events.map((event) => [event.finding === file.review ? "review" : String(event.n), event.time, event.kind, said(event)].map(tsvField).join("\t"));
   io.out(["n\ttime\tkind\twhat", ...lines].map((line) => `${line}\n`).join(""));
   return 0;

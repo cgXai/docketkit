@@ -34,6 +34,7 @@ describe("names", () => {
     ["2026-12-23--parser", false],
     ["2026-12-23", false],
     ["x2026-12-23-parser", false],
+    ["2026-12-23xparser", false],
     ["2026-12-23-parser\n", false],
   ])("reads %j as a review's name: %s", (name, is) => {
     expect(isReview(name)).toBe(is);
@@ -61,11 +62,12 @@ describe("names", () => {
     ["2026-12-23T10:00:00.000Z", false],
     ["2026-12-23 10:00:00Z", false],
     [" 2026-12-23T10:00:00Z", false],
+    ["2026-12-23T10:00:00Zx", false],
   ])("reads %j as a time: %s", (time, is) => {
     expect(isTime(time)).toBe(is);
   });
   it("reads days of the calendar, a year below 100 as written", () => {
-    expect([isDay("0001-01-01"), isDay("2024-02-29"), isDay("2026-02-29"), isDay("2026-13-01"), isDay("x2026-01-01")]).toEqual([true, true, false, false, false]);
+    expect([isDay("0001-01-01"), isDay("2024-02-29"), isDay("2026-02-29"), isDay("2026-13-01"), isDay("x2026-01-01"), isDay("2026-01-01x")]).toEqual([true, true, false, false, false, false]);
   });
   it("names a finding's review and tells a finding's id", () => {
     expect([reviewOf(`${REVIEW}/F1/2`), reviewOf(REVIEW), isFinding(`${REVIEW}/F1/2`), isFinding(REVIEW), isFinding(`${REVIEW}/`), isFinding("2026-13-01-x/F1"), isFinding("x/F1")]).toEqual([REVIEW, REVIEW, true, false, false, false, false]);
@@ -73,6 +75,21 @@ describe("names", () => {
 });
 
 describe("eventsText and readEvents", () => {
+  it("refuses a line that is JSON but no event: null, a list, a text, a kind of no event", () => {
+    expect(problems("null", "[]", '"x"', line({ finding: `${REVIEW}/F1`, n: 1, time: "2026-12-23T10:00:00Z", kind: "other" }))).toEqual([
+      "line 1: not an event as this tool writes one",
+      "line 2: not an event as this tool writes one",
+      "line 3: not an event as this tool writes one",
+      "line 4: not an event as this tool writes one",
+    ]);
+  });
+  it("reads a review closed, reopened and closed again", () => {
+    const own = (number: number, kind: string): string => line({ finding: REVIEW, n: number, time: "2026-12-23T10:00:00Z", kind });
+    expect(readEvents([own(1, "closed"), own(2, "reopened"), own(3, "closed"), OPENED, ""].join("\n"), REVIEW).problems).toEqual([]);
+  });
+  it("gives no event at all of a file with a problem, the events before it included", () => {
+    expect(readEvents(`${OPENED}\n{\n`, REVIEW)).toEqual({ events: [], problems: ["line 2: not an event as this tool writes one"] });
+  });
   /** Every kind of event, out of order. */
   const events: readonly Event[] = [
     { finding: `${REVIEW}/F2`, n: 1, time: "2026-12-23T10:00:00Z", kind: "row", parts: [{ id: "F2", line: 4, owner: undefined, disposition: { kind: "step", card: 3, step: 4 }, commits: [], after: [], beside: [] }] },
@@ -205,5 +222,16 @@ describe("stateOf", () => {
   });
   it("leaves a review of no event empty", () => {
     expect(stateOf([])).toEqual({ findings: [], closed: false, n: 0, time: "" });
+  });
+  it("leaves a review reopened open, at its reopening's number", () => {
+    const own = (number: number, kind: "closed" | "reopened"): Event => ({ finding: REVIEW, n: number, time: "2026-12-23T10:00:00Z", kind });
+    expect([stateOf([own(1, "closed")]), stateOf([own(1, "closed"), own(2, "reopened")])].map((state) => [state.closed, state.n])).toEqual([
+      [true, 1],
+      [false, 2],
+    ]);
+  });
+  it("starts a finding whose first event is not its rows with no rows, present", () => {
+    const linked: Event = { finding: `${REVIEW}/F1`, n: 1, time: "2026-12-23T10:00:00Z", kind: "same-as", of: "2026-11-02-parser/B7" };
+    expect(stateOf([linked]).findings).toStrictEqual([{ finding: `${REVIEW}/F1`, parts: [], absent: false, sameAs: ["2026-11-02-parser/B7"], n: 1, opened: "2026-12-23T10:00:00Z", time: "2026-12-23T10:00:00Z" }]);
   });
 });

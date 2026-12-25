@@ -41,9 +41,7 @@ export function stateOf(events: readonly Event[]): ReviewState {
   const findings = new Map<string, Finding>();
   let closed = false;
   let own = 0;
-  let time = "";
   for (const event of events) {
-    time = event.time > time ? event.time : time;
     if (event.kind === "closed" || event.kind === "reopened") {
       closed = event.kind === "closed";
       own = event.n;
@@ -64,6 +62,8 @@ export function stateOf(events: readonly Event[]): ReviewState {
         break;
     }
   }
+  // A file holds its events by finding, not by time: its latest is the last of their times sorted.
+  const time = events.map((event) => event.time).toSorted().at(-1) ?? "";
   return { findings: [...findings.values()], closed, n: own, time };
 }
 
