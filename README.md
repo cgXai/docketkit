@@ -11,7 +11,7 @@
 - which are still open, and whether each open one has an active owner;
 - whether the review is over.
 
-It writes nothing: not a register, not a commit, not a file.
+It never writes a register or a commit. The one thing it writes is a **store** of findings that you name to `record`, `link` or `close`. Every other command writes nothing.
 
 ## What a register is
 
@@ -82,7 +82,69 @@ The formats above are the tool's own, and this alpha imposes them. You cannot co
 - the roster's `Owner` and `State` header;
 - the commit subject as the only link between a finding and its fix.
 
-To use it on registers written another way, rewrite them first. `normalise` proposes a canonical form for common loose spellings. It reads one register at a time and keeps nothing between runs. It writes nothing.
+To use it on registers written another way, either rewrite them first or write an adapter that prints canonical rows (below). `normalise` proposes a canonical form for common loose spellings. It reads one register at a time and keeps nothing between runs. It writes nothing.
+
+## Canonical rows: the door for other formats
+
+Every check reads one row shape, the **canonical row**. A Markdown register is read into these rows, and any other format can reach the checks by writing them too.
+
+- `docketkit rows <register>` prints a register's rows. It refuses a register with a problem, printing the problems and no row.
+- `status`, `check`, `tsv` and `record` read such a file instead of a register when given `--rows`.
+
+A rows file is JSON Lines, UTF-8, each line ending with a line feed. Its first line is a header, then each row follows:
+
+```text
+{"format":"docketkit-rows","version":1,"skipped":[]}
+{"id":"F1","line":3,"owner":"alice","disposition":{"kind":"commit","subject":"fix(parser): refuse a tab"},"commits":[],"after":[],"beside":[]}
+```
+
+- `skipped`: the lines of the tables the register's reader skipped, increasing. `check` names each one.
+- `id`: the finding's id, not empty. An id repeated on adjacent rows names parts of one finding. The same id anywhere else is refused.
+- `line`: the row's line in its source, a whole number from 1, each row's after the row's before it.
+- `owner`: a text, not empty, or `null`.
+- `disposition`: an object, one of `{"kind":"open"}`, `{"kind":"commit","subject":…}`, `{"kind":"step","card":…,"step":…}` with an optional `"quote"`, `{"kind":"rejected","reason":…}`, `{"kind":"waits","what":…}` or `{"kind":"unread","text":…}`. It must be one a register can write: its written form must read back as the same disposition, and an `unread` text must be in none of the forms.
+- `commits`: the cells of the register's commit columns. `after`: the cells right of the disposition. `beside`: every other cell, in order. Each is a list of texts.
+
+The reader refuses whatever it cannot read exactly, one line per problem with its line in the file: an unknown key, a missing key or a field of another type; another format or version; an empty line; a carriage return; a last line with no line feed. A rows file may be up to 8 MiB. It reads duplicate keys in one object as JSON does, keeping the last.
+
+`check --rows` reads a register's rows exactly as `check` reads the register: the tests run every command over both and compare what they print. The one difference is the hint for a row out of form, which points to `--help` rather than to `normalise`, since `normalise` reads only Markdown.
+
+## The store: findings across reviews
+
+A store is a directory you name, holding one file per review. It is plain text, made to be committed and reviewed like code, and needs no database, server or dependency. One store serves a project: each area is a folder inside it.
+
+```text
+<store>/
+  docketkit-store.json              {"format":"docketkit-store","version":1}
+  findings/
+    <area>/                         lower-case letters, digits and hyphens
+      <year>/                       the review's year
+        <review>.jsonl              one file per review, YYYY-MM-DD-<name>.jsonl
+```
+
+- **Ids:** a finding is `<review>/<row id>`, for example `2026-12-23-parser/F1`. It is the same finding as long as its review's register keeps that id. A finding seen again in a later review is joined to the earlier one only by `link`, which a person runs: the tool never guesses one from the text.
+- **Events:** only `record`, `link` and `close` write a review's file. They add lines and never change one. Each line is one event: a finding's rows as recorded, a finding absent from its register, a link, the review closed or reopened. The lines are kept sorted by finding and then by event number, so two branches that recorded different findings merge line by line.
+- **State:** the current state is derived from the events every time. A finding its register no longer holds is `absent`, never taken as fixed.
+- **Time:** the tool reads no clock. `record`, `link` and `close` take the time as `--at <YYYY-MM-DDTHH:MM:SSZ>`, as `date -u +%FT%TZ` prints it, and refuse a time before the review's last event.
+- **Reading:** every file is read whole, exactly as the tool writes it, for every command. Anything else in the tree is refused and named: a file left beside another by a write that stopped, a review found in two areas, a line out of order. A review's file may be up to 8 MiB, some 35 times the 230 KB of a review of 200 findings at six events each.
+- **No index:** on generated data the size of two years of reviews (50,000 findings and 300,000 events in 250 files), a scan of the whole store took 0.53 s and 32 MB of memory. That was measured on 2026-12-24 with Node 22.23.4, by a bench script that reads this layout. It was not measured with this tool's own `query`, which reads every file the same way.
+
+| Command | What it does |
+|---|---|
+| `docketkit record --store <dir> --at <time> [--rows] [--accept-absent] <area> <review> <register>` | Reads a register (or a rows file), refusing it on any problem as `check` does. Then it records every finding that is new, changed or back, and every finding the register no longer holds as absent. It writes nothing when nothing changed. Without `--accept-absent`, it refuses a read that would make more than half of the review's findings absent: that is usually a file emptied or misread. It begins a store in a directory that is missing or empty. |
+| `docketkit link --store <dir> --at <time> <finding> <earlier finding>` | Records that a finding is the same as one of an earlier review. |
+| `docketkit close --store <dir> --at <time> [<options>] <review> <roster> <checkout> <ref> [<checkout> <ref>]...` | Runs `check --closed` on the review's findings as last recorded and, when it passes, records the review closed. A later `record` that changes the review reopens it. |
+| `docketkit status`, `check` or `tsv` with `--store <dir>` | Reads the review named, for example `2026-12-23-parser`, from the store instead of a register. |
+| `docketkit history --store <dir> <finding>` | Prints a finding's events, and its review's closings and reopenings, in time order, as TSV. |
+| `docketkit query --store <dir> [--area <area>] [--review <review>] [--state <state>] [--owner <owner>]` | Prints one TSV line per part of each finding that matches every filter given. The state is `absent` or the disposition's kind, as a person decided it. Whether a commit landed is a fact of git, which `check` reads every time it runs: the store never records it. |
+| `docketkit export --store <dir> --format <format> [<filters>]` | Prints what `query` selects, every field of it, as `jsonl`, `json`, `tsv`, `csv`, `markdown` or `txt`. |
+
+The export formats:
+- `jsonl`, `json`: one object per finding part, its keys in a fixed order, the links and cells as lists.
+- `tsv`: a header, then each field escaped whole, as everything the tool prints, with a list's items on lines of their own inside a field.
+- `csv`: RFC 4180, its lines ending with CRLF, a field quoted when it holds a comma, a quote or a line break. A field opening with `=`, `+`, `-` or `@` is written as it is, and a spreadsheet may run it as a formula: open an export from a register you do not trust as text.
+- `markdown`: a GFM table, each cell escaped as the tool prints untrusted text, its pipes escaped, and a list's items separated by `<br>`.
+- `txt`: one line per finding part, for a person to read.
 
 What a later version may change is listed under "Planned, not designed yet" below.
 
@@ -105,15 +167,18 @@ Each line is held by the tests (see "Guarantees and how they are checked").
 - [x] The other columns read for a commit not landed, or for a part of a finding.
 - [x] Exit codes: 0 on success, 1 when the register fails, 2 for a usage error. Every error is one `error:` line, with a hint that runs as printed.
 - [x] Untrusted text is escaped and bounded in everything it prints.
-- [x] Reads only. Its interface to the system has no call that writes a file, and the only git commands it runs are `log`, `show` and `rev-parse`.
+- [x] Canonical rows (`rows`, `--rows`): any other format reaches the checks through an adapter you write that prints them, and a register's rows read exactly as the register does.
+- [x] A store of findings across reviews (`record`, `link`, `close`, `history`, `query`): ids that stay stable, an append-only history, and links between reviews written by a person.
+- [x] Exports of the store as JSON Lines, JSON, TSV, CSV, Markdown and plain text.
+- [x] Writes only the store you name to `record`, `link` or `close`, each file replaced whole so that no reader meets half of one. The only git commands it runs are `log`, `show` and `rev-parse`.
 
 ### Planned, not designed yet
 
 There are no dates and no promise.
 
-- [ ] Configurable column names and disposition vocabulary, in a settings file.
-- [ ] Other formats, through an adapter you write that prints the tool's own rows.
-- [ ] A store of findings across reviews, with ids that stay stable from one review to the next, that you can query.
+- [ ] Configurable column names and disposition vocabulary, in a mapping you write, which becomes what `normalise` applies.
+- [ ] A SARIF adapter, behind the same door as the Markdown reader.
+- [ ] Exports as YAML and TOML.
 
 ## Install and try it (about 15 minutes)
 
@@ -157,6 +222,7 @@ The register, roster and checkout paths must be absolute, so that every hint the
 | `docketkit check [<options>] [--closed] <register> <roster> <checkout> <ref> [<checkout> <ref>]...` | Exits 1 with one line per row that has no way to close, else one line and exit 0. With `--closed`, every open or waiting row fails too: the review is over only when this exits 0. |
 | `docketkit tsv [<options>] <run> <register> <roster> <checkout> <ref> [<checkout> <ref>]...` | Prints a header line, then one tab-separated line per row: `<run>` as given, id, owner, state (`landed`, `filed`, `ambiguous`, `rejected` or `open`) and, for a landed row, its committer date and the first checkout and ref that hold it. Each field is escaped whole, never cut. |
 | `docketkit normalise <register> <checkout>` | Proposes the canonical form for rows written loosely: an empty cell, `applied`, `fixed`, `landed`, `approved`, `rejected`, `deferred`. It resolves cited hashes in `<checkout>`. It prints proposals only: it never guesses a subject and never writes the register. |
+| `docketkit rows <register>` | Prints the register's findings as canonical rows, which `--rows` reads. |
 | `docketkit --help` | Prints the usage. |
 
 Options:
@@ -207,6 +273,8 @@ Exit codes:
 - **Static checks:** strict TypeScript, and ESLint with zero warnings (`pnpm typecheck`, `pnpm lint`).
 - **Real git:** the end-to-end tests run the launcher against a real git repository whose path holds a space and a quote.
 - **This README:** a test runs the demo above and compares what it prints.
+- **One reader behind the door:** for each register of the tests, every command prints the same over the register, over its rows (`--rows`) and over its review recorded in a store (`--store`). Only the file named and the hint for a row out of form differ.
+- **The store's files** are read back only exactly as the tool writes them, and the tests write each refusal the reader names.
 
 ## Develop
 

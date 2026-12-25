@@ -133,7 +133,7 @@ describe("registersCommand tsv", () => {
     expect([registersCommand(fake.io, "/r/docketkit", args), fake.out(), fake.err(), fake.calls]).toEqual([
       2,
       "",
-      "error: expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)\n",
+      "error: expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)\n",
       [],
     ]);
   });

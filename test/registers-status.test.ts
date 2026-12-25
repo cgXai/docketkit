@@ -315,22 +315,22 @@ describe("registersCommand status", () => {
     ]);
   });
   it.each([
-    [[], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
-    [["status"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
-    [["status", "a", "b", "c"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
-    [["status", "a", "b", "c", "d", "e"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
+    [[], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
+    [["status"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
+    [["status", "a", "b", "c"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
+    [["status", "a", "b", "c", "d", "e"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
     [["status", "--board", "/b", "main"], "--board takes a checkout, a ref and a path (see: /r/docketkit --help)"],
     [["status", "--board", "/b"], "--board takes a checkout, a ref and a path (see: /r/docketkit --help)"],
     [["status", "--board"], "--board takes a checkout, a ref and a path (see: /r/docketkit --help)"],
-    [["status", "--board", "/b", "main", BOARD], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
+    [["status", "--board", "/b", "main", BOARD], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
     [["status", "--other", "/b", "main", "p", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "unknown option --other (see: /r/docketkit --help)"],
     [["status", "--since"], "--since takes a day YYYY-MM-DD (see: /r/docketkit --help)"],
-    [["normalise", "--board", "/b", "main", BOARD, "/r/REGISTER.md", "/c"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
+    [["normalise", "--board", "/b", "main", BOARD, "/r/REGISTER.md", "/c"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
     [["status", "--board", "b", "main", BOARD, "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "b is not an absolute path (see: /r/docketkit --help)"],
-    [["status", "--closed", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
-    [["tsv", "--closed", "r", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
+    [["status", "--closed", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
+    [["tsv", "--closed", "r", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
     [["check", "--closed", "--closed", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--closed given twice (see: /r/docketkit --help)"],
-    [["status", "--since", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
+    [["status", "--since", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
     [["status", "--since", "2026-12-01", "--since", "2026-12-02", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--since given twice (see: /r/docketkit --help)"],
     [["status", "--since", "x2026-12-01", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--since x2026-12-01 is not a date YYYY-MM-DD (see: /r/docketkit --help)"],
     [["status", "--since", "2026-12-01x", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--since 2026-12-01x is not a date YYYY-MM-DD (see: /r/docketkit --help)"],
@@ -340,8 +340,8 @@ describe("registersCommand status", () => {
     [["status", "--since", "2026-12-1", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--since 2026-12-1 is not a date YYYY-MM-DD (see: /r/docketkit --help)"],
     [["status", "--since", "2026-13-01", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--since 2026-13-01 is not a date YYYY-MM-DD (see: /r/docketkit --help)"],
     [["status", "--since", "x\u001b", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main"], "--since x\\u001b is not a date YYYY-MM-DD (see: /r/docketkit --help)"],
-    [["--help", "x"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
-    [["other", "a", "b", "c", "d"], "expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)"],
+    [["--help", "x"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
+    [["other", "a", "b", "c", "d"], "expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)"],
     [["status", "REGISTER.md", "/r/ROSTER.md", "/c", "main"], "REGISTER.md is not an absolute path (see: /r/docketkit --help)"],
     [["status", "/r/REGISTER.md", "ROSTER.md", "/c", "main"], "ROSTER.md is not an absolute path (see: /r/docketkit --help)"],
     [["status", "/r/REGISTER.md", "/r/ROSTER.md", "/c", "main", "c", "dev"], "c is not an absolute path (see: /r/docketkit --help)"],
@@ -358,12 +358,22 @@ describe("registersCommand status", () => {
     expect([registersCommand(fake.io, "/r/docketkit", ["--help"]), fake.out(), fake.err(), fake.calls]).toEqual([
       0,
       [
-        "usage: /r/docketkit status [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] <register> <roster> <checkout> <ref> [<checkout> <ref>]...",
-        "       /r/docketkit check [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] [--closed] <register> <roster> <checkout> <ref> [<checkout> <ref>]...",
-        "       /r/docketkit tsv [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] <run> <register> <roster> <checkout> <ref> [<checkout> <ref>]...",
+        "usage: /r/docketkit status [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] [--rows | --store <dir>] <register> <roster> <checkout> <ref> [<checkout> <ref>]...",
+        "       /r/docketkit check [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] [--closed] [--rows | --store <dir>] <register> <roster> <checkout> <ref> [<checkout> <ref>]...",
+        "       /r/docketkit tsv [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] [--rows | --store <dir>] <run> <register> <roster> <checkout> <ref> [<checkout> <ref>]...",
         "       /r/docketkit normalise <register> <checkout>",
+        "       /r/docketkit rows <register>",
+        "       /r/docketkit close --store <dir> --at <YYYY-MM-DDTHH:MM:SSZ> [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] <review> <roster> <checkout> <ref> [<checkout> <ref>]...",
+        "       /r/docketkit record --store <dir> --at <YYYY-MM-DDTHH:MM:SSZ> [--rows] [--accept-absent] <area> <review> <register>",
+        "       /r/docketkit link --store <dir> --at <YYYY-MM-DDTHH:MM:SSZ> <finding> <finding of an earlier review>",
+        "       /r/docketkit history --store <dir> <finding>",
+        "       /r/docketkit query --store <dir> [--area <area>] [--review <review>] [--state <state>] [--owner <owner>]",
+        "       /r/docketkit export --store <dir> --format <jsonl|json|tsv|csv|markdown|txt> [--area <area>] [--review <review>] [--state <state>] [--owner <owner>]",
         "  every path is absolute, a board's apart, which is its path in its ref; a step is filed only where a board holds it",
         "  check --closed also refuses every open or waiting finding, whatever its owner",
+        "  rows prints a register's findings as canonical rows; --rows reads the register named as such a file",
+        "  --store <dir>: the register named is a review of that store, its findings as last recorded; close closes it once check --closed passes on it",
+        "  record, link and close write the store you name, and nothing else; every other command writes nothing",
         "  --since: a commit committed before that day lands nothing; a subject found only before it is ambiguous; without it, a commit of any day lands its subject, so a check after a review gives the review's date",
         "  README.md says what each prints",
         "",
@@ -374,7 +384,7 @@ describe("registersCommand status", () => {
   });
   it("names the tool by the command it was run as, shell-quoted, in its hints", () => {
     const fake = fakeIo({});
-    expect([registersCommand(fake.io, "/my tools/docketkit", []), fake.err()]).toEqual([2, "error: expected: status, check, tsv or normalise, with its arguments (see: '/my tools/docketkit' --help)\n"]);
+    expect([registersCommand(fake.io, "/my tools/docketkit", []), fake.err()]).toEqual([2, "error: expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: '/my tools/docketkit' --help)\n"]);
   });
   it("names a file it cannot read", () => {
     const fake = fakeIo({}, { "/r/ROSTER.md": roster("| a | active |") });

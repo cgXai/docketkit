@@ -1,4 +1,4 @@
-import type { Io, Outcome, Read, ReadLimit, Unread } from "../src/io.ts";
+import type { Io, Listing, Outcome, Read, ReadLimit, Unread, Unwritten } from "../src/io.ts";
 
 /** A command that ran: its words and its directory. */
 export interface Call {
@@ -20,29 +20,62 @@ export function readOf(file: string | Unread | undefined, limit: ReadLimit): Rea
 }
 
 /**
+ * A fake directory listing: the names one level under `path` among the files held, sorted, a
+ * directory being any prefix of a file's path; missing when no file is under it, and not a
+ * directory when a file is at it.
+ */
+export function listOf(paths: readonly string[], path: string): Listing {
+  if (paths.includes(path)) {
+    return { kind: "not a directory" };
+  }
+  const names = new Set(paths.filter((file) => file.startsWith(`${path}/`)).map((file) => String(file.slice(path.length + 1).split("/")[0])));
+  return names.size === 0 ? { kind: "missing" } : { kind: "names", names: [...names].toSorted() };
+}
+
+/**
  * A fake world: what each command answers (success and no output unless listed), and the files.
  */
-export function fakeIo(answers: Readonly<Record<string, Partial<Outcome>>>, files: Readonly<Record<string, string | Unread>> = {}): {
+export function fakeIo(
+  answers: Readonly<Record<string, Partial<Outcome>>>,
+  files: Readonly<Record<string, string | Unread>> = {},
+  refusals: Readonly<Record<string, Unwritten>> = {},
+): {
   readonly io: Io;
   readonly calls: Call[];
   readonly lines: () => readonly string[];
   readonly out: () => string;
   readonly err: () => string;
+  readonly files: () => Readonly<Record<string, string | Unread>>;
 } {
   const calls: Call[] = [];
   const texts = { out: "", err: "" };
+  const held = new Map(Object.entries(files));
   return {
     calls,
     lines: () => calls.map((call) => call.line),
     out: () => texts.out,
     err: () => texts.err,
+    files: () => Object.fromEntries(held),
     io: {
       run: (command, args, options) => {
         const line = [command, ...args].join(" ");
         calls.push({ line, cwd: options.cwd });
         return { status: 0, stdout: "", stderr: "", ...answers[line] };
       },
-      read: (path, limit) => readOf(files[path], limit),
+      read: (path, limit) => readOf(held.get(path), limit),
+      list: (path) => {
+        // A path held as a missing, denied or failed read stands for a directory the system does not
+        // list: gone since its parent was listed, or refused.
+        const entry = held.get(path);
+        return typeof entry === "object" && (entry.kind === "missing" || entry.kind === "denied" || entry.kind === "failed") ? entry : listOf([...held.keys()], path);
+      },
+      write: (path, text) => {
+        const refused = refusals[path];
+        if (refused === undefined) {
+          held.set(path, text);
+        }
+        return refused;
+      },
       out: (text) => {
         texts.out += text;
       },

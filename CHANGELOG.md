@@ -3,6 +3,24 @@
 All notable changes are listed here, in the form of [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- Canonical rows: `docketkit rows <register>` prints a register's findings as JSON Lines of one versioned shape, and
+  `status`, `check`, `tsv` and `record` read such a file with `--rows`, so that any other format reaches the checks
+  through an adapter that prints them. The reader refuses what it cannot read exactly, each problem on its line.
+- A store of findings across reviews, a directory of one append-only JSON Lines file per review
+  (`findings/<area>/<year>/<review>.jsonl`): `record` writes a register's findings into it, `link` joins a finding
+  to one of an earlier review, `close` records a review closed once `check --closed` passes on it, and `status`,
+  `check` and `tsv` read a stored review with `--store`. `history` prints a finding's events, and `query` the
+  findings' current state, filtered by area, review, state and owner.
+- `export`: the store's findings as JSON Lines, JSON, TSV, CSV, a Markdown table or plain text.
+
+### Changed
+
+- The tool writes the store named to `record`, `link` or `close`; every other command still writes nothing.
+
 ## [0.1.0-alpha.1] - 2026-12-24
 
 ### Added

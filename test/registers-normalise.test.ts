@@ -180,7 +180,7 @@ describe("registersCommand normalise", () => {
   });
   it.each([[["normalise"]], [["normalise", "/r/REGISTER.md"]], [["status", "/r/REGISTER.md", "/c"]], [["normalise", "/r/REGISTER.md", "/c", "extra"]]])("refuses %j as a usage error", (args) => {
     const fake = fakeIo({});
-    expect([registersCommand(fake.io, "/r/docketkit", args), fake.err()]).toEqual([2, "error: expected: status, check, tsv or normalise, with its arguments (see: /r/docketkit --help)\n"]);
+    expect([registersCommand(fake.io, "/r/docketkit", args), fake.err()]).toEqual([2, "error: expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /r/docketkit --help)\n"]);
   });
   it("names a register it cannot read, and prints a register's problems", () => {
     const missing = fakeIo({});

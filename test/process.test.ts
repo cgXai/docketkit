@@ -47,10 +47,10 @@ describe("the real process", () => {
     ]);
   });
   // Each limit is the one its kind names, and a read holds a file of its size, refusing one byte more.
-  it("holds the limits the readers are derived to, a mebibyte each", () => {
-    expect(READ_LIMITS).toStrictEqual({ report: 268_435_456, text: 1_048_576 });
+  it("holds the limits the readers are derived to", () => {
+    expect(READ_LIMITS).toStrictEqual({ report: 268_435_456, text: 1_048_576, rows: 8_388_608, store: 8_388_608 });
   });
-  it.each([[READ_LIMITS.text]])("reads a file of %i bytes whole, through a link, and refuses one byte more", (limit) => {
+  it.each([[READ_LIMITS.text], [READ_LIMITS.rows]])("reads a file of %i bytes whole, through a link, and refuses one byte more", (limit) => {
     const io = real({});
     writeFileSync(join(scratch, "full"), "x".repeat(limit));
     writeFileSync(join(scratch, "over"), "x".repeat(limit + 1));
@@ -120,10 +120,62 @@ describe("the real process", () => {
   ])("reads the error %j as %j", (error, read) => {
     expect(unreadOf(error)).toStrictEqual(read);
   });
+  it("lists a directory's names sorted, through a link, and tells each cause of one it cannot list apart", () => {
+    const io = real({});
+    mkdirSync(join(scratch, "dir"));
+    writeFileSync(join(scratch, "dir", "b"), "");
+    mkdirSync(join(scratch, "dir", "a"));
+    writeFileSync(join(scratch, "dir", "C"), "");
+    writeFileSync(join(scratch, "file"), "");
+    mkdirSync(join(scratch, "closed"));
+    chmodSync(join(scratch, "closed"), 0o000);
+    symlinkSync(join(scratch, "dir"), join(scratch, "link"));
+    symlinkSync(join(scratch, "loop"), join(scratch, "loop"));
+    // An emulation first proves it took effect: the directory is closed to this user.
+    expect(() => readdirSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: "EACCES" }));
+    expect(["dir", "link", "file", "none", "file/under", "closed", "loop"].map((name) => io.list(join(scratch, name)))).toStrictEqual([
+      { kind: "names", names: ["C", "a", "b"] },
+      { kind: "names", names: ["C", "a", "b"] },
+      { kind: "not a directory" },
+      { kind: "missing" },
+      { kind: "missing" },
+      { kind: "denied" },
+      { kind: "failed", code: "ELOOP" },
+    ]);
+  });
+  it("replaces a file whole, its directories made first, leaving nothing beside it", () => {
+    const io = real({});
+    const path = join(scratch, "a", "b", "file");
+    expect([io.write(path, "one\n"), readFileSync(path, "utf8"), io.write(path, "two\n"), readFileSync(path, "utf8"), readdirSync(join(scratch, "a", "b"))]).toStrictEqual([undefined, "one\n", undefined, "two\n", ["file"]]);
+  });
+  it("says a write the system refused, leaving the old file and nothing beside it", () => {
+    const io = real({});
+    mkdirSync(join(scratch, "closed"));
+    writeFileSync(join(scratch, "closed", "file"), "old");
+    chmodSync(join(scratch, "closed"), 0o500);
+    writeFileSync(join(scratch, "plain"), "");
+    mkdirSync(join(scratch, "dir"));
+    try {
+      // An emulation first proves it took effect: the directory takes no new file.
+      expect(() => {
+        writeFileSync(join(scratch, "closed", "new"), "");
+      }).toThrow(expect.objectContaining({ code: "EACCES" }));
+      expect([io.write(join(scratch, "closed", "file"), "new"), readFileSync(join(scratch, "closed", "file"), "utf8"), readdirSync(join(scratch, "closed")), io.write(join(scratch, "plain", "under"), "x"), io.write(join(scratch, "dir"), "x"), readdirSync(join(scratch, "dir"))]).toStrictEqual([
+        { kind: "denied" },
+        "old",
+        ["file"],
+        { kind: "failed", code: "EEXIST" },
+        { kind: "failed", code: "EISDIR" },
+        [],
+      ]);
+    } finally {
+      chmodSync(join(scratch, "closed"), 0o700);
+    }
+  });
   it("is wired by the entry point: a usage error, then nothing left behind", () => {
     const bin = join(import.meta.dirname, "../src/bin.ts");
     const ran = spawnSync(process.execPath, [bin, "/x/docketkit", "other"], { encoding: "utf8", env: { TMPDIR: scratch } });
-    expect([ran.status, ran.stdout, ran.stderr]).toEqual([2, "", "error: expected: status, check, tsv or normalise, with its arguments (see: /x/docketkit --help)\n"]);
+    expect([ran.status, ran.stdout, ran.stderr]).toEqual([2, "", "error: expected: status, check, tsv, normalise, rows, close, record, link, history or query, with its arguments (see: /x/docketkit --help)\n"]);
     expect(spawnSync("ls", [scratch], { encoding: "utf8" }).stdout).toBe("");
   });
 });

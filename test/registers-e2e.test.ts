@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -73,7 +73,7 @@ afterEach(() => {
 describe("the tool, through its launcher and real git", () => {
   it("prints its usage for --help", () => {
     const [status, stdout, stderr] = run(["--help"]);
-    expect([status, stdout.split("\n")[0], stderr]).toEqual([0, `usage: ${NAMED} status [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] <register> <roster> <checkout> <ref> [<checkout> <ref>]...`, ""]);
+    expect([status, stdout.split("\n")[0], stderr]).toEqual([0, `usage: ${NAMED} status [--board <checkout> <ref> <path>]... [--since <YYYY-MM-DD>] [--rows | --store <dir>] <register> <roster> <checkout> <ref> [<checkout> <ref>]...`, ""]);
   });
   it("prints the status of a register on a real history", () => {
     expect(run(["status", registerPath, rosterPath, repo, "main"])).toEqual([
@@ -106,6 +106,18 @@ describe("the tool, through its launcher and real git", () => {
       ["landed 0, open 1, no active owner 0, filed 1, rejected 0", "open B2 p step #7 3 (not on the boards named)", 'filed B1 p step #7 2 "two"', ""].join("\n"),
       "",
     ]);
+  });
+  it("records a register into a store on disk, queries it, and closes it once settled", () => {
+    const store = join(scratch, "store");
+    const file = join(store, "findings", "parser", "2026", "2026-12-23-parser.jsonl");
+    expect(run(["record", "--store", store, "--at", "2026-12-23T10:00:00Z", "parser", "2026-12-23-parser", registerPath])).toEqual([0, "record: 2026-12-23-parser: 3 new, 0 changed, 0 absent\n", ""]);
+    expect([readFileSync(join(store, "docketkit-store.json"), "utf8"), readdirSync(join(store, "findings", "parser", "2026")), readFileSync(file, "utf8").split("\n").length]).toEqual(['{"format":"docketkit-store","version":1}\n', ["2026-12-23-parser.jsonl"], 4]);
+    expect(run(["query", "--store", store, "--state", "open"])[1].split("\n").map((line) => line.split("\t")[0])).toEqual(["finding", "2026-12-23-parser/A2", ""]);
+    expect(run(["close", "--store", store, "--at", "2026-12-23T11:00:00Z", "2026-12-23-parser", rosterPath, repo, "main"])[0]).toBe(1);
+    writeFileSync(registerPath, ["| Id | Owner | Disposition |", "|---|---|---|", "| A1 | p | commit fix: one |", "| A2 | p | rejected: not ours |", "| A3 | p | commit fix: two |", ""].join("\n"));
+    expect(run(["record", "--store", store, "--at", "2026-12-24T10:00:00Z", "parser", "2026-12-23-parser", registerPath])).toEqual([0, "record: 2026-12-23-parser: 0 new, 3 changed, 0 absent\n", ""]);
+    expect(run(["close", "--store", store, "--at", "2026-12-24T11:00:00Z", "2026-12-23-parser", rosterPath, repo, "main"])).toEqual([0, "check --closed: 3 finding(s), each landed, filed or rejected\nclose: 2026-12-23-parser closed\n", ""]);
+    expect([run(["export", "--store", store, "--format", "csv"])[1].split("\r\n").length, readdirSync(join(store, "findings", "parser", "2026"))]).toEqual([5, ["2026-12-23-parser.jsonl"]]);
   });
   it("names a checkout git cannot read", () => {
     // git's own words, the same since git 1.8.

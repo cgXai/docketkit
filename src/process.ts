@@ -1,10 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
-import type { Io, Read, ReadLimit, Unread } from "./io.ts";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { Io, Listing, Read, ReadLimit, Unread, Unwritten } from "./io.ts";
+
+/** The code of an error node gives, or `unknown` when it carries none. */
+function codeOf(error: unknown): string {
+  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "unknown";
+}
 
 /** Why the system refused a file, from the error node gives: its code, kept when no cause names it. */
-export function unreadOf(error: unknown): Unread {
-  const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "unknown";
+export function unreadOf(error: unknown): Exclude<Unread, { readonly kind: "too large" }> {
+  const code = codeOf(error);
   switch (code) {
     case "ENOENT":
     case "ENOTDIR":
@@ -39,6 +45,42 @@ function readBounded(path: string, limit: ReadLimit): Read {
   }
 }
 
+/** The names of a directory, sorted in UTF-16 order, or why it was not listed: a file in its place is not a directory. */
+function listed(path: string): Listing {
+  try {
+    if (!statSync(path).isDirectory()) {
+      return { kind: "not a directory" };
+    }
+    return { kind: "names", names: readdirSync(path).toSorted() };
+  } catch (error) {
+    const code = codeOf(error);
+    return code === "ENOENT" || code === "ENOTDIR" ? { kind: "missing" } : code === "EACCES" || code === "EPERM" ? { kind: "denied" } : { kind: "failed", code };
+  }
+}
+
+/**
+ * A file's text replaced whole: written beside it under a name of its own, then renamed over it,
+ * which a reader sees at once, so that no read meets half a file; its directories made first. A
+ * write that fails leaves the old file, and removes the text written beside it.
+ */
+function written(path: string, text: string, pid: number): Unwritten {
+  const beside = `${path}.tmp-${String(pid)}`;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(beside, text, { flag: "wx" });
+    renameSync(beside, path);
+    return undefined;
+  } catch (error) {
+    const code = codeOf(error);
+    try {
+      rmSync(beside, { force: true });
+    } catch {
+      // Nothing was written beside it: its directory could not be made. The error kept is the write's.
+    }
+    return code === "EACCES" || code === "EPERM" ? { kind: "denied" } : { kind: "failed", code };
+  }
+}
+
 /** Where the real process writes. */
 type Outputs = Pick<Io, "out" | "err">;
 
@@ -65,5 +107,7 @@ export function processIo(environment: Readonly<NodeJS.ProcessEnv>, outputs: Out
         return unreadOf(error);
       }
     },
+    list: listed,
+    write: (path, text) => written(path, text, process.pid),
   };
 }
