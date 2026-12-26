@@ -184,6 +184,9 @@ There are no dates and no promise.
 
 You need Node 22.18 or later, and git 2.24 or later: the tool passes `--end-of-options` to git.
 
+It runs on Linux and macOS, which its tests run on, and its `package.json` names them in its `os` field. Windows is
+not supported: the `docketkit` command is a POSIX shell script.
+
 ```sh
 npm install -g docketkit        # or run it in place: npx docketkit --help
 ```

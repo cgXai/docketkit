@@ -20,6 +20,8 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 ### Changed
 
 - The tool writes the store named to `record`, `link` or `close`; every other command still writes nothing.
+- The package declares the systems it runs on, Linux and macOS (`os` in `package.json`), and the README says that
+  Windows is not supported: its `docketkit` command is a POSIX shell script.
 
 ## [0.1.0-alpha.1] - 2026-12-24
 
