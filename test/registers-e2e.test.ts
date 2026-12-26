@@ -20,6 +20,14 @@ function quoted(path: string): string {
   return `'${path.replaceAll("'", "'\\''")}'`;
 }
 
+/**
+ * A path as the tool prints it in an error line or a TSV field: each backslash written twice, as its escape of `\`
+ * writes it (a Windows path holds them; a POSIX one none). The rule as a literal of the test, not the tool's function.
+ */
+function printed(path: string): string {
+  return path.replaceAll("\\", "\\\\");
+}
+
 /** The launcher as the tool names it: bare when it holds only characters a shell reads as they are, else quoted. */
 const NAMED = /^[\w@%+=:,./-]+$/u.test(BIN) ? BIN : quoted(BIN);
 
@@ -83,14 +91,14 @@ describe("the tool, through its launcher and real git", () => {
     ]);
   });
   it("prints the table of a register on a real history, the landing's date git's", () => {
-    expect(run(["tsv", "r", registerPath, rosterPath, repo, "main"])).toEqual([0, ["run\tid\towner\tstate\tcommitter date\tcheckout\tref", `r\tA1\tp\tlanded\t2026-12-01\t${repo}\tmain`, "r\tA2\tp\topen\t\t\t", "r\tA3\t\topen\t\t\t", ""].join("\n"), ""]);
+    expect(run(["tsv", "r", registerPath, rosterPath, repo, "main"])).toEqual([0, ["run\tid\towner\tstate\tcommitter date\tcheckout\tref", `r\tA1\tp\tlanded\t2026-12-01\t${printed(repo)}\tmain`, "r\tA2\tp\topen\t\t\t", "r\tA3\t\topen\t\t\t", ""].join("\n"), ""]);
   });
   it("proposes from a real git, the hash resolved to its subject", () => {
     expect(run(["normalise", registerPath, repo])).toEqual([0, ["in its form 2, proposed 1, left 0", "line 5 A3: applied -> commit fix: two", ""].join("\n"), ""]);
   });
   it("refuses a row out of its form, with a hint that runs as printed from another directory", () => {
     const hint = `${NAMED} normalise ${quoted(registerPath)} ${quoted(repo)}`;
-    expect(run(["check", registerPath, rosterPath, repo, "main"])).toEqual([1, `line 5 A3: applied: not in a form (see: ${hint})\n`, `error: 1 finding(s) not settled in ${registerPath}, listed above\n`]);
+    expect(run(["check", registerPath, rosterPath, repo, "main"])).toEqual([1, `line 5 A3: applied: not in a form (see: ${hint})\n`, `error: 1 finding(s) not settled in ${printed(registerPath)}, listed above\n`]);
     const ran = spawnSync("sh", ["-c", hint], { cwd: join(scratch, "sub"), encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", HOME: scratch, XDG_CONFIG_HOME: scratch, TMPDIR: scratch } });
     expect([ran.status, ran.stdout, ran.stderr]).toEqual([0, ["in its form 2, proposed 1, left 0", "line 5 A3: applied -> commit fix: two", ""].join("\n"), ""]);
   });
@@ -126,6 +134,6 @@ describe("the tool, through its launcher and real git", () => {
   });
   it("names a checkout git cannot read", () => {
     // git's own words, the same since git 1.8.
-    expect(run(["normalise", registerPath, join(scratch, "sub")])).toEqual([1, "", `error: cannot read the git repository ${join(scratch, "sub")}: fatal: not a git repository (or any of the parent directories): .git\n`]);
+    expect(run(["normalise", registerPath, join(scratch, "sub")])).toEqual([1, "", `error: cannot read the git repository ${printed(join(scratch, "sub"))}: fatal: not a git repository (or any of the parent directories): .git\n`]);
   });
 });

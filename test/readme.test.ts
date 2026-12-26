@@ -59,7 +59,11 @@ describe("the README", () => {
     const [status, check] = RUNS.map((line) => sh(line.replace(/^docketkit /u, `${tool} `)));
     expect(status).toEqual([0, blockAfter("`status` prints the following and exits 0:", "text"), ""]);
     expect(README).toContain("`check` prints `line 4 F2: open: bob is closed`, then a one-line `error:` summary on stderr, and exits 1.");
-    expect(check).toEqual([1, "line 4 F2: open: bob is closed\n", `error: 1 finding(s) not settled in ${join(scratch, "REGISTER.md")}, listed above\n`]);
+    // The register's path as the demo gives it, "$PWD/REGISTER.md": the directory as its own sh reads it (Git's sh on
+    // Windows writes C:/…, where Node writes C:\…).
+    const [pwdStatus, pwd] = sh('printf %s "$PWD"');
+    expect(pwdStatus).toBe(0);
+    expect(check).toEqual([1, "line 4 F2: open: bob is closed\n", `error: 1 finding(s) not settled in ${pwd}/REGISTER.md, listed above\n`]);
   });
   it("states the fewest words a step's quote holds as the code fixes it", () => {
     expect(README).toContain(`Each quote must be at least ${String(FEWEST_WORDS)} words long, or the whole title`);
