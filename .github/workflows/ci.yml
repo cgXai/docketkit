@@ -55,7 +55,7 @@ jobs:
       - run: |
           pnpm pack --pack-destination "$RUNNER_TEMP"
           tar -tzf "$RUNNER_TEMP"/docketkit-*.tgz | sort > "$RUNNER_TEMP/files"
-          if grep -vE '^package/(docketkit|README\.md|LICENSE-(MIT|APACHE)|package\.json|dist/(bin|board|escaped|io|process|streams)\.js|dist/registers/(caution|command|normalise|read|status|tsv)\.js)$' "$RUNNER_TEMP/files"; then exit 1; fi
+          if grep -vE '^package/(docketkit|README\.md|LICENSE-(MIT|APACHE)|package\.json|dist/(bin|board|escaped|io|process|streams)\.js|dist/registers/(caution|command|normalise|read|rows|status|tsv)\.js|dist/store/(command|events|export|state|tree)\.js)$' "$RUNNER_TEMP/files"; then exit 1; fi
       # Installed outside the clone, the launcher runs the built entry and names itself in its usage.
       - run: |
           cd "$RUNNER_TEMP" && npm install --prefix "$RUNNER_TEMP/outside" "$RUNNER_TEMP"/docketkit-*.tgz

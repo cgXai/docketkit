@@ -131,17 +131,22 @@ describe("the real process", () => {
     chmodSync(join(scratch, "closed"), 0o000);
     symlinkSync(join(scratch, "dir"), join(scratch, "link"));
     symlinkSync(join(scratch, "loop"), join(scratch, "loop"));
-    // An emulation first proves it took effect: the directory is closed to this user.
-    expect(() => readdirSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: "EACCES" }));
-    expect(["dir", "link", "file", "none", "file/under", "closed", "loop"].map((name) => io.list(join(scratch, name)))).toStrictEqual([
-      { kind: "names", names: ["C", "a", "b"] },
-      { kind: "names", names: ["C", "a", "b"] },
-      { kind: "not a directory" },
-      { kind: "missing" },
-      { kind: "missing" },
-      { kind: "denied" },
-      { kind: "failed", code: "ELOOP" },
-    ]);
+    try {
+      // An emulation first proves it took effect: the directory is closed to this user.
+      expect(() => readdirSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: "EACCES" }));
+      expect(["dir", "link", "file", "none", "file/under", "closed", "loop"].map((name) => io.list(join(scratch, name)))).toStrictEqual([
+        { kind: "names", names: ["C", "a", "b"] },
+        { kind: "names", names: ["C", "a", "b"] },
+        { kind: "not a directory" },
+        { kind: "missing" },
+        { kind: "missing" },
+        { kind: "denied" },
+        { kind: "failed", code: "ELOOP" },
+      ]);
+    } finally {
+      // Reopened whatever the test found, so that its directory can be removed: Node 24 removes no directory closed to it.
+      chmodSync(join(scratch, "closed"), 0o700);
+    }
   });
   it("tells a refusal from each code the system gives: denied, or the code kept", () => {
     expect([refusalOf({ code: "EACCES" }), refusalOf({ code: "EPERM" }), refusalOf({ code: "EIO" }), refusalOf(new Error("no code"))]).toStrictEqual([{ kind: "denied" }, { kind: "denied" }, { kind: "failed", code: "EIO" }, { kind: "failed", code: "unknown" }]);
