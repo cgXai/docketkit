@@ -1,4 +1,5 @@
 import { escaped, holdsUnshown } from "../escaped.ts";
+import { absolute } from "../paths.ts";
 import { fail, READ_LIMITS, unreadCause, type Io, type Outcome, type ReadLimit } from "../io.ts";
 import { PRINTED, readRegister, readRoster, type RegisterRead, type RosterRead, type Row, type OwnerState } from "./read.ts";
 import { propose } from "./normalise.ts";
@@ -156,7 +157,7 @@ function unusable(path: string): string | undefined {
   if (holdsUnshown(path)) {
     return `${escaped(path, PRINTED)} holds a control, format or separator character`;
   }
-  return path.startsWith("/") ? undefined : `${escaped(path, PRINTED)} is not an absolute path`;
+  return absolute(path, process.platform) ? undefined : `${escaped(path, PRINTED)} is not an absolute path`;
 }
 
 /** A file's text, read up to `limit` bytes, or the exit code of the error naming it. */

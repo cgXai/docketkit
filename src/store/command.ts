@@ -5,6 +5,7 @@
  * (`record`, `link`, and `close` in `registers/command.ts`) write it.
  */
 
+import { absolute } from "../paths.ts";
 import { escaped, holdsUnshown } from "../escaped.ts";
 import { fail, READ_LIMITS, unreadCause, type Io } from "../io.ts";
 import { PRINTED, readRegister, type RegisterRead, type Row } from "../registers/read.ts";
@@ -113,7 +114,7 @@ function unusable(path: string): string | undefined {
   if (holdsUnshown(path)) {
     return `${escaped(path, PRINTED)} holds a control, format or separator character`;
   }
-  return path.startsWith("/") ? undefined : `${escaped(path, PRINTED)} is not an absolute path`;
+  return absolute(path, process.platform) ? undefined : `${escaped(path, PRINTED)} is not an absolute path`;
 }
 
 /** The states a query filters by: a disposition's kind, or absent. */

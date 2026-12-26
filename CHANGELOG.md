@@ -28,6 +28,11 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
   by its absolute path. An error the tool does not catch keeps its exit code 1 and its message; its stack trace shows
   one frame of Node's own fewer.
 
+### Fixed
+
+- A path given is read as absolute as the system reads it: on Windows, a drive's root (`C:\`), a share or a root of
+  the current drive, where every path but one from `/` was refused as not absolute.
+
 ## [0.1.0-alpha.1] - 2026-12-24
 
 ### Added
