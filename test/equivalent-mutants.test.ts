@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compared, disablesOf, entriesOf, equivalentMutantsCommand, ignoredProblems } from "../src/dev/equivalent-mutants.ts";
 import { withoutGit } from "../src/process.ts";
@@ -254,7 +254,8 @@ const PACKAGE = TOP.stdout.trim();
 function sources(): readonly string[] {
   return readdirSync(join(PACKAGE, "src"), { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".ts"))
-    .map((path) => join("src", path))
+    // As the report and the register write it: joined by "/" on every system, whose own separator may differ.
+    .map((path) => ["src", ...path.split(sep)].join("/"))
     .sort();
 }
 
