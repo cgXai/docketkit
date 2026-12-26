@@ -50,7 +50,7 @@ describe("the README", () => {
     expect([DEMO.split("\n").filter((line) => line !== "").length, RUNS.map((line) => line.split(" ")[1])]).toEqual([6, ["status", "check"]]);
   });
   it("prints what it says the demo prints, exit codes included", () => {
-    const tool = `'${LAUNCHER.replaceAll("'", "'\\''")}'`;
+    const tool = [process.execPath, LAUNCHER].map((path) => `'${path.replaceAll("'", "'\\''")}'`).join(" ");
     const setup = DEMO.split("\n").filter((line) => !line.startsWith("docketkit ")).join("\n");
     expect(sh(setup)).toEqual([0, "", ""]);
     const [status, check] = RUNS.map((line) => sh(line.replace(/^docketkit /u, `${tool} `)));

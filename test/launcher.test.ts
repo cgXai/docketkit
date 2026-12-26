@@ -1,77 +1,103 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-/** The launcher under test. */
+/** The launcher under test, a Node script, run by the Node that runs the tests, as npm's shims run it. */
 const LAUNCHER = resolve(import.meta.dirname, "../docketkit");
 
-/** The clone's entry as the launcher names it: under its directory's physical path, as `pwd -P` gives it. */
-const ENTRY = join(realpathSync(dirname(LAUNCHER)), "src/bin.ts");
+/** An entry that prints the arguments it was given after Node's own, one per line, then exits with `EXIT`. */
+const ECHO = 'process.stdout.write(process.argv.slice(1).map((a) => a + "\\n").join(""));\nprocess.exitCode = Number(process.env["EXIT"] ?? "0");\n';
 
-/** The test's own directory. */
+/** The test's own directory, by its real path, as the launcher resolves its own. */
 let scratch = "";
 beforeEach(() => {
-  // Its real path: the launcher resolves its own directory physically, as `pwd -P` gives it.
   scratch = realpathSync(mkdtempSync(join(tmpdir(), "docketkit-launcher-")));
 });
 afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-/** A directory holding only a `node` that prints `version` and the arguments it was given, one per line. */
-function fakeNode(version: string): string {
-  const bin = join(scratch, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "node"), `#!/bin/sh\nif [ "$1" = --version ]; then echo ${version}; exit 0; fi\nprintf '%s\\n' "$@"\n`);
-  chmodSync(join(bin, "node"), 0o755);
-  return bin;
+/**
+ * A copy of the launcher in `dir`, beside the package.json of a module package, as a clone and an installed package hold
+ * it, and the entry the launcher picks there: `src/bin.ts` in a clone, `dist/bin.js` in an installed package.
+ */
+function layout(dir: string, entry: "src/bin.ts" | "dist/bin.js"): readonly [string, string] {
+  mkdirSync(join(dir, entry, ".."), { recursive: true });
+  writeFileSync(join(dir, "package.json"), '{"type":"module"}\n');
+  copyFileSync(LAUNCHER, join(dir, "docketkit"));
+  chmodSync(join(dir, "docketkit"), 0o755);
+  writeFileSync(join(dir, entry), ECHO);
+  return [join(dir, "docketkit"), join(dir, entry)];
 }
 
-/** Runs `launcher` with `args` and only `path` as PATH, the shell's own directory after it. */
-function run(launcher: string, path: string, args: readonly string[] = []): readonly [number | null, string, string] {
-  const ran = spawnSync("/bin/sh", [launcher, ...args], { encoding: "utf8", env: { PATH: `${path}:/usr/bin:/bin` } });
+/** A file to preload that makes the running Node report `version`, after proving it does: an emulation first proves it took effect. */
+function reporting(version: string): string {
+  const preload = join(scratch, `version-${version}.cjs`);
+  writeFileSync(preload, `Object.defineProperty(process, "version", { value: ${JSON.stringify(version)} });\n`);
+  const seen = spawnSync(process.execPath, ["--require", preload, "-p", "process.version"], { encoding: "utf8" });
+  expect([seen.status, seen.stdout]).toEqual([0, `${version}\n`]);
+  return preload;
+}
+
+/** Runs the launcher at `launcher` with `node`'s arguments first, then `args`, exiting with `exit` from the entry. */
+function run(launcher: string, args: readonly string[] = [], node: readonly string[] = [], exit = "0"): readonly [number | null, string, string] {
+  const ran = spawnSync(process.execPath, [...node, launcher, ...args], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", EXIT: exit } });
   return [ran.status, ran.stdout, ran.stderr];
 }
 
 describe("the launcher", () => {
-  it("refuses with no node on PATH, running nothing", () => {
-    // A PATH of only the tools the launcher runs before it looks for node, wherever the system keeps a node of its own.
-    const tools = join(scratch, "tools");
-    mkdirSync(tools);
-    for (const tool of ["dirname", "readlink"]) {
-      symlinkSync(spawnSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim(), join(tools, tool));
-    }
-    // An emulation first proves it took effect: no node is found on that PATH.
-    expect(spawnSync("/bin/sh", ["-c", "command -v node"], { env: { PATH: tools } }).status).not.toBe(0);
-    const ran = spawnSync("/bin/sh", [LAUNCHER], { encoding: "utf8", env: { PATH: tools } });
-    expect([ran.status, ran.stdout, ran.stderr]).toEqual([2, "", "error: docketkit: no node on PATH (see: node --version)\n"]);
+  it.each([["v22.17.9"], ["v21.99.0"], ["v20.12.0"], ["v9.0.0"]])("refuses node %s, older than 22.18, running nothing", (version) => {
+    const [launcher] = layout(join(scratch, "clone"), "src/bin.ts");
+    expect(run(launcher, ["status"], ["--require", reporting(version)])).toEqual([2, "", `error: docketkit: node ${version} is older than 22.18 (see: node --version)\n`]);
   });
-  it.each([["v22.17.9"], ["v21.99.0"], ["garbage"]])("refuses node %s, older than 22.18 or unread", (version) => {
-    expect(run(LAUNCHER, fakeNode(version))).toEqual([2, "", `error: docketkit: node ${version} is older than 22.18 (see: node --version)\n`]);
+  it.each([["v22.18.0"], ["v22.19.1"], ["v23.0.0"], ["v24.12.0"], ["v100.0.0"]])("runs the clone's entry with node %s, naming itself first", (version) => {
+    const [launcher, entry] = layout(join(scratch, "clone"), "src/bin.ts");
+    expect(run(launcher, ["status", "a b"], ["--require", reporting(version)])).toEqual([0, `${entry}\n${launcher}\nstatus\na b\n`, ""]);
   });
-  it("refuses a node that prints no version", () => {
-    expect(run(LAUNCHER, fakeNode(""))).toEqual([2, "", "error: docketkit: node of unknown version is older than 22.18 (see: node --version)\n"]);
+  it("runs the built entry where no source is, as in an installed package", () => {
+    const [launcher, entry] = layout(join(scratch, "pkg"), "dist/bin.js");
+    expect(run(launcher)).toEqual([0, `${entry}\n${launcher}\n`, ""]);
   });
-  it.each([["v22.18.0"], ["v22.19.1"], ["v23.0.0"], ["v24.12.0"]])("runs the clone's entry with node %s, naming itself first", (version) => {
-    expect(run(LAUNCHER, fakeNode(version), ["status", "a b"])).toEqual([0, `${ENTRY}\n${LAUNCHER}\nstatus\na b\n`, ""]);
+  it("takes a directory named src/bin.ts for no source", () => {
+    const [launcher, entry] = layout(join(scratch, "pkg"), "dist/bin.js");
+    mkdirSync(join(scratch, "pkg", "src", "bin.ts"), { recursive: true });
+    expect(run(launcher)).toEqual([0, `${entry}\n${launcher}\n`, ""]);
   });
   it("follows a link to itself, absolute or relative, and names the link as it was run", () => {
-    const node = fakeNode("v24.0.0");
-    symlinkSync(LAUNCHER, join(scratch, "absolute"));
+    const [launcher, entry] = layout(join(scratch, "clone"), "src/bin.ts");
+    symlinkSync(launcher, join(scratch, "absolute"));
     symlinkSync("absolute", join(scratch, "chained"));
-    const entry = ENTRY;
-    expect([run(join(scratch, "absolute"), node), run(join(scratch, "chained"), node)]).toEqual([
+    expect([run(join(scratch, "absolute")), run(join(scratch, "chained"))]).toEqual([
       [0, `${entry}\n${join(scratch, "absolute")}\n`, ""],
       [0, `${entry}\n${join(scratch, "chained")}\n`, ""],
     ]);
   });
-  it("runs the built entry where no source is, as in an installed package", () => {
-    const node = fakeNode("v24.0.0");
-    const installed = join(scratch, "pkg");
-    mkdirSync(installed);
-    writeFileSync(join(installed, "docketkit"), spawnSync("cat", [LAUNCHER], { encoding: "utf8" }).stdout);
-    expect(run(join(installed, "docketkit"), node)).toEqual([0, `${join(installed, "dist/bin.js")}\n${join(installed, "docketkit")}\n`, ""]);
+  it.each([["0"], ["1"], ["2"], ["3"]])("exits with the entry's own exit code %s", (exit) => {
+    const [launcher, entry] = layout(join(scratch, "clone"), "src/bin.ts");
+    expect(run(launcher, [], [], exit)).toEqual([Number(exit), `${entry}\n${launcher}\n`, ""]);
+  });
+  it("runs the entry in the process it was started as, never in a child of its own", () => {
+    const [launcher] = layout(join(scratch, "clone"), "src/bin.ts");
+    // The entry's parent is the test itself: a launcher that started a second Node would be its parent instead.
+    writeFileSync(join(scratch, "clone", "src", "bin.ts"), 'process.stdout.write(String(process.ppid) + "\\n");\n');
+    expect(run(launcher)).toEqual([0, `${String(process.pid)}\n`, ""]);
+  });
+  it("runs through its own first line, from PATH and through a link, as POSIX systems read it", () => {
+    const [launcher, entry] = layout(join(scratch, "clone"), "src/bin.ts");
+    const bin = join(scratch, "bin");
+    mkdirSync(bin);
+    symlinkSync(launcher, join(bin, "docketkit"));
+    const env = { PATH: `${bin}${delimiter}${join(process.execPath, "..")}${delimiter}/usr/bin${delimiter}/bin`, EXIT: "0" };
+    const direct = spawnSync(launcher, ["x"], { encoding: "utf8", env });
+    const found = spawnSync("docketkit", ["y"], { encoding: "utf8", env });
+    expect([
+      [direct.status, direct.stdout, direct.stderr],
+      [found.status, found.stdout, found.stderr],
+    ]).toEqual([
+      [0, `${entry}\n${launcher}\nx\n`, ""],
+      [0, `${entry}\n${join(bin, "docketkit")}\ny\n`, ""],
+    ]);
   });
 });

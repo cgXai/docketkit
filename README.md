@@ -185,7 +185,7 @@ There are no dates and no promise.
 You need Node 22.18 or later, and git 2.24 or later: the tool passes `--end-of-options` to git.
 
 It runs on Linux and macOS, which its tests run on, and its `package.json` names them in its `os` field. Windows is
-not supported: the `docketkit` command is a POSIX shell script.
+not supported: its tests do not all pass there.
 
 ```sh
 npm install -g docketkit        # or run it in place: npx docketkit --help
@@ -267,7 +267,7 @@ Exit codes:
 |---|---|
 | 0 | success |
 | 1 | a file, git or a board could not be read, or a file holds a problem, or `check` found rows with no way to close |
-| 2 | usage error: one line, `error: … (see: <the command as you ran it> --help)`. The launcher also exits 2 when no Node 22.18 or later is on `PATH`. |
+| 2 | usage error: one line, `error: … (see: <the command as you ran it> --help)`. The launcher also exits 2 when the Node that runs it is older than 22.18. |
 
 ## Guarantees and how they are checked
 

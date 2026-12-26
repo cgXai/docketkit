@@ -1,30 +1,28 @@
-#!/bin/sh
-# The launcher: finds a Node of 22.18 or later and runs the entry, src/bin.ts from a clone (Node strips its types) or
-# dist/bin.js from an installed package (Node strips no types under node_modules), naming itself as it was run, so that
-# every hint the tool prints runs as printed. Without such a Node: one line on stderr, exit 2.
-self=$0
-while [ -L "$self" ]; do
-  link=$(readlink "$self")
-  case $link in
-    /*) self=$link ;;
-    *) self=$(dirname "$self")/$link ;;
-  esac
-done
-here=$(cd "$(dirname "$self")" && pwd -P)
-node=$(command -v node 2>/dev/null)
-if [ -z "$node" ]; then
-  echo "error: docketkit: no node on PATH (see: node --version)" >&2
-  exit 2
-fi
-version=$("$node" --version 2>/dev/null)
-# A version with no number, an empty one included, leaves `ok` false or unset: refused, as an older one is.
-if ! printf '%s\n' "$version" | awk -F'[v.]' 'NR == 1 { ok = ($2 > 22 || ($2 == 22 && $3 >= 18)) } END { exit !ok }'; then
-  echo "error: docketkit: node ${version:-of unknown version} is older than 22.18 (see: node --version)" >&2
-  exit 2
-fi
-if [ -f "$here/src/bin.ts" ]; then
-  entry=$here/src/bin.ts
-else
-  entry=$here/dist/bin.js
-fi
-exec "$node" "$entry" "$0" "$@"
+#!/usr/bin/env node
+// The launcher: refuses a Node older than 22.18, then runs the entry in this same process: src/bin.ts from a clone (Node
+// strips its types) or dist/bin.js from an installed package (Node strips no types under node_modules), naming itself
+// as it was run, so that every hint the tool prints runs as printed. It is written for any Node that reaches it to read,
+// as an ES module or as CommonJS: no import or export statement, no require, only the global `process` and `import()`,
+// so that an older Node says so in one line, exit 2, rather than fail on the entry's syntax (review only: no check runs
+// an older Node). A package manager's shim runs it with node on systems that do not read its first line.
+var version = process.version;
+var parts = /^v(\d+)\.(\d+)\./.exec(version);
+if (parts === null || Number(parts[1]) < 22 || (Number(parts[1]) === 22 && Number(parts[2]) < 18)) {
+  process.stderr.write("error: docketkit: node " + version + " is older than 22.18 (see: node --version)\n");
+  process.exitCode = 2;
+} else {
+  Promise.all([import("node:fs"), import("node:path"), import("node:url")]).then(function (modules) {
+    var fs = modules[0];
+    var path = modules[1];
+    var url = modules[2];
+    // As run, a link included: Node gives the path it was started with, made absolute, and loads the file it reaches.
+    var self = process.argv[1];
+    var here = path.dirname(fs.realpathSync(self));
+    var source = path.join(here, "src", "bin.ts");
+    var found = fs.statSync(source, { throwIfNoEntry: false });
+    var entry = found !== undefined && found.isFile() ? source : path.join(here, "dist", "bin.js");
+    // The entry reads the command as run after its own path, as the shell launcher passed them.
+    process.argv.splice(1, 1, entry, self);
+    return import(url.pathToFileURL(entry).href);
+  });
+}

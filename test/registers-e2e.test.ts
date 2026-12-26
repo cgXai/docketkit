@@ -47,7 +47,7 @@ function git(args: readonly string[], date = "2026-12-01T10:00:00+0000"): string
 
 /** Runs the launcher from `cwd`, with only the scratch directory as home. */
 function run(args: readonly string[], cwd = scratch): readonly [number | null, string, string] {
-  const ran = spawnSync(BIN, args, { cwd, encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", HOME: scratch, XDG_CONFIG_HOME: scratch, TMPDIR: scratch } });
+  const ran = spawnSync(process.execPath, [BIN, ...args], { cwd, encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", HOME: scratch, XDG_CONFIG_HOME: scratch, TMPDIR: scratch } });
   return [ran.status, ran.stdout, ran.stderr];
 }
 

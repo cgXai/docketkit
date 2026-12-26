@@ -21,7 +21,12 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 - The tool writes the store named to `record`, `link` or `close`; every other command still writes nothing.
 - The package declares the systems it runs on, Linux and macOS (`os` in `package.json`), and the README says that
-  Windows is not supported: its `docketkit` command is a POSIX shell script.
+  Windows is not supported: its tests do not all pass there.
+- The `docketkit` launcher is a Node script instead of a POSIX shell script, and runs the tool in its own process. It
+  refuses a Node older than 22.18 as before, in one line with exit 2. With no `node` on `PATH`, the system's own error
+  (`env`'s, exit 127) now replaces the launcher's line and exit 2. Run by a relative path, it names itself in its hints
+  by its absolute path. An error the tool does not catch keeps its exit code 1 and its message; its stack trace shows
+  one frame of Node's own fewer.
 
 ## [0.1.0-alpha.1] - 2026-12-24
 
