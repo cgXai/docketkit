@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,8 +25,10 @@ describe("the real process", () => {
   });
   it("runs a command in its directory, with its outputs, its environment and no git variable", () => {
     const code = "process.stdout.write(process.cwd() + '|' + process.env.KEPT + '|' + process.env.GIT_DIR); process.stderr.write('e'); process.exit(3)";
-    const outcome = real({ GIT_DIR: "x", KEPT: "yes" }).run(process.execPath, ["-e", code], { cwd: "/" });
-    expect(outcome).toEqual({ status: 3, stdout: "/|yes|undefined", stderr: "e" });
+    // The test's own directory, by its real path, as every system's process.cwd() gives it back ("/" is a drive's root on Windows).
+    const dir = realpathSync(scratch);
+    const outcome = real({ GIT_DIR: "x", KEPT: "yes" }).run(process.execPath, ["-e", code], { cwd: dir });
+    expect(outcome).toEqual({ status: 3, stdout: `${dir}|yes|undefined`, stderr: "e" });
   });
   it("gives 1 for a command that cannot start or is killed", () => {
     const io = real({});
