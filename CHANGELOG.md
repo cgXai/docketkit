@@ -30,6 +30,8 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ### Fixed
 
+- The package names its command's file as `docketkit` rather than `./docketkit`, the form npm keeps, so that publishing it
+  no longer warns that npm cleaned the name.
 - A path given is read as absolute as the system reads it: on Windows, a drive's root (`C:\`), a share or a root of
   the current drive, where every path but one from `/` was refused as not absolute.
 

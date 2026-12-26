@@ -10,7 +10,7 @@
     "url": "git+https://github.com/cgXai/docketkit.git"
   },
   "bin": {
-    "docketkit": "./docketkit"
+    "docketkit": "docketkit"
   },
   "files": [
     "docketkit",
