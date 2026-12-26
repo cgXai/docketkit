@@ -35,9 +35,12 @@ afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-/** Runs `script` with `sh` in the scratch directory, with no git configuration but the script's own. */
+/**
+ * Runs `script` with the `sh` found on PATH in the scratch directory, with no git configuration but the script's own: the
+ * demo is a POSIX shell script, which a system without /bin/sh runs with the sh it has (Git's, on Windows).
+ */
 function sh(script: string): readonly [number | null, string, string] {
-  const ran = spawnSync("/bin/sh", ["-c", script], {
+  const ran = spawnSync("sh", ["-c", script], {
     cwd: scratch,
     encoding: "utf8",
     env: { PATH: process.env["PATH"] ?? "", HOME: scratch, XDG_CONFIG_HOME: scratch, TMPDIR: scratch, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
