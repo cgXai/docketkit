@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { READ_LIMITS, unreadCause } from "../src/io.ts";
-import { directoryAt, processIo, refusalOf, unreadOf, withoutGit, writeRefusalOf } from "../src/process.ts";
+import { directoryAt, outcomeOf, processIo, refusalOf, unreadOf, withoutGit, writeRefusalOf } from "../src/process.ts";
 
 /** The test's own directory. */
 let scratch = "";
@@ -65,6 +65,19 @@ describe("the real process", () => {
     const dir = realpathSync(scratch);
     const outcome = real({ GIT_DIR: "x", KEPT: "yes" }).run(process.execPath, ["-e", code], { cwd: dir });
     expect(outcome).toEqual({ status: 3, stdout: `${dir}|yes|undefined`, stderr: "e" });
+  });
+  // Each case aimed by construction, the same on every system: a child ended by a signal has no status on POSIX, and
+  // none on Windows, where a killed process keeps an exit code.
+  it("reads a command's outcome: its status, 1 for none, and 1 with the error's words for one that did not start", () => {
+    expect([
+      outcomeOf({ error: undefined, status: 3, stdout: "o", stderr: "e" }),
+      outcomeOf({ error: undefined, status: null, stdout: "o", stderr: "e" }),
+      outcomeOf({ error: new Error("spawn x ENOENT"), status: null, stdout: "o", stderr: "e" }),
+    ]).toStrictEqual([
+      { status: 3, stdout: "o", stderr: "e" },
+      { status: 1, stdout: "o", stderr: "e" },
+      { status: 1, stdout: "", stderr: "spawn x ENOENT" },
+    ]);
   });
   it("gives 1 for a command that cannot start or is killed", () => {
     const io = real({});
@@ -168,6 +181,9 @@ describe("the real process", () => {
     expect(unreadCause(read)).toBe(words);
   });
   it.each([
+    [{ code: "ENOENT" }, { kind: "missing" }],
+    [{ code: "ENOTDIR" }, { kind: "missing" }],
+    [{ code: "EACCES" }, { kind: "denied" }],
     [{ code: "EPERM" }, { kind: "denied" }],
     [{ code: "EISDIR" }, { kind: "not a regular file" }],
     [{ code: "EIO" }, { kind: "failed", code: "EIO" }],

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Io, Listing, Read, ReadLimit, Unread, Unwritten } from "./io.ts";
+import type { Io, Listing, Outcome, Read, ReadLimit, Unread, Unwritten } from "./io.ts";
 
 /** The code of an error node gives, or `unknown` when it carries none. */
 function codeOf(error: unknown): string {
@@ -105,6 +105,14 @@ function written(path: string, text: string, pid: number): Unwritten {
   }
 }
 
+/** What a command ended with, as a run returns it: no status (a signal ended it) is 1; one that did not start is 1 with its error's words. */
+export function outcomeOf(result: { readonly error?: Error | undefined; readonly status: number | null; readonly stdout: string; readonly stderr: string }): Outcome {
+  if (result.error !== undefined) {
+    return { status: 1, stdout: "", stderr: result.error.message };
+  }
+  return { status: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+}
+
 /** Where the real process writes. */
 type Outputs = Pick<Io, "out" | "err">;
 
@@ -118,11 +126,7 @@ export function processIo(environment: Readonly<NodeJS.ProcessEnv>, outputs: Out
   return {
     ...outputs,
     run: (command, args, options) => {
-      const result = spawnSync(command, [...args], { cwd: options.cwd, env: withoutGit(environment), encoding: "utf8", maxBuffer: 2 ** 28 });
-      if (result.error !== undefined) {
-        return { status: 1, stdout: "", stderr: result.error.message };
-      }
-      return { status: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+      return outcomeOf(spawnSync(command, [...args], { cwd: options.cwd, env: withoutGit(environment), encoding: "utf8", maxBuffer: 2 ** 28 }));
     },
     read: (path, limit) => {
       try {
