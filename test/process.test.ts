@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { READ_LIMITS, unreadCause } from "../src/io.ts";
-import { processIo, refusalOf, unreadOf, withoutGit } from "../src/process.ts";
+import { directoryAt, processIo, refusalOf, unreadOf, withoutGit, writeRefusalOf } from "../src/process.ts";
 
 /** The test's own directory. */
 let scratch = "";
@@ -208,6 +208,30 @@ describe("the real process", () => {
   });
   it("tells a refusal from each code the system gives: denied, or the code kept", () => {
     expect([refusalOf({ code: "EACCES" }), refusalOf({ code: "EPERM" }), refusalOf({ code: "EIO" }), refusalOf(new Error("no code"))]).toStrictEqual([{ kind: "denied" }, { kind: "denied" }, { kind: "failed", code: "EIO" }, { kind: "failed", code: "unknown" }]);
+  });
+  // Windows refuses a rename over a directory as access denied, where POSIX says EISDIR: the directory is the cause on both.
+  it("tells a write refused over a directory as one, whatever code the system gave, and every other refusal as before", () => {
+    expect([
+      writeRefusalOf({ code: "EPERM" }, true),
+      writeRefusalOf({ code: "EACCES" }, true),
+      writeRefusalOf({ code: "EISDIR" }, true),
+      writeRefusalOf({ code: "EPERM" }, false),
+      writeRefusalOf({ code: "EACCES" }, false),
+      writeRefusalOf({ code: "EEXIST" }, false),
+    ]).toStrictEqual([
+      { kind: "failed", code: "EISDIR" },
+      { kind: "failed", code: "EISDIR" },
+      { kind: "failed", code: "EISDIR" },
+      { kind: "denied" },
+      { kind: "denied" },
+      { kind: "failed", code: "EEXIST" },
+    ]);
+  });
+  it("sees a directory only where one stands, through a link, and nothing where nothing can be read", () => {
+    mkdirSync(join(scratch, "dir"));
+    writeFileSync(join(scratch, "file"), "");
+    symlinkSync(join(scratch, "dir"), join(scratch, "link"));
+    expect(["dir", "link", "file", "none", "file/under"].map((name) => directoryAt(join(scratch, name)))).toStrictEqual([true, true, false, false, false]);
   });
   it("refuses to write over a leftover beside the file, then removes it, so that the next write succeeds", () => {
     const io = real({});

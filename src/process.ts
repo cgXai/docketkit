@@ -51,6 +51,24 @@ export function refusalOf(error: unknown): { readonly kind: "denied" } | { reado
   return code === "EACCES" || code === "EPERM" ? { kind: "denied" } : { kind: "failed", code };
 }
 
+/** Whether a directory stands at `path`, read through a link; nothing there, or nothing readable, is not one. */
+export function directoryAt(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Why the system refused a write over `path`, from the error node gives and whether a directory stands there: a
+ * directory is the cause whatever code the system gave, the same on every system (Windows refuses a rename over a
+ * directory as access denied, where POSIX says EISDIR); any other refusal as `refusalOf` reads it.
+ */
+export function writeRefusalOf(error: unknown, directory: boolean): Exclude<Unwritten, undefined> {
+  return directory ? { kind: "failed", code: "EISDIR" } : refusalOf(error);
+}
+
 /** The names of a directory, sorted in UTF-16 order, or why it was not listed: a file in its place is not a directory. */
 function listed(path: string): Listing {
   try {
@@ -83,7 +101,7 @@ function written(path: string, text: string, pid: number): Unwritten {
     } catch {
       // Nothing stands beside it: its directory could not be made. The error kept is the write's.
     }
-    return refusalOf(error);
+    return writeRefusalOf(error, directoryAt(path));
   }
 }
 
