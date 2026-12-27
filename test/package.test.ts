@@ -24,7 +24,7 @@ describe("the package's manifest", () => {
   it("is left unchanged by npm pkg fix", () => {
     copyFileSync(MANIFEST, join(scratch, "package.json"));
     copyFileSync(LAUNCHER, join(scratch, "docketkit"));
-    const ran = spawnSync("npm", ["pkg", "fix"], { cwd: scratch, encoding: "utf8", shell: process.platform === "win32", env: { PATH: process.env["PATH"] ?? "", HOME: scratch, npm_config_cache: join(scratch, "cache"), npm_config_userconfig: join(scratch, "npmrc") } });
+    const ran = spawnSync("npm", ["pkg", "fix"], { cwd: scratch, encoding: "utf8", shell: process.platform === "win32", env: { PATH: process.env["PATH"] ?? "", HOME: scratch, npm_config_cache: join(scratch, "cache"), npm_config_userconfig: join(scratch, "npmrc"), npm_config_update_notifier: "false" } });
     expect([ran.status, ran.stderr]).toEqual([0, ""]);
     expect(readFileSync(join(scratch, "package.json"), "utf8")).toBe(readFileSync(MANIFEST, "utf8"));
   });

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +15,41 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
+
+/** Whether the tests run on Windows, where an entry is closed by an access control entry rather than by its mode. */
+const WINDOWS = process.platform === "win32";
+
+/** The code the system gives for an entry closed to this user: Node reads Windows' access denied as EPERM. */
+const DENIED = WINDOWS ? "EPERM" : "EACCES";
+
+/** The security identifier of Everyone, the same in every language of Windows. */
+const EVERYONE = "*S-1-1-0";
+
+/**
+ * Closes `path` to this user for `rights`, as each system closes an entry: on POSIX by its mode (none for reading, no
+ * write for writing), on Windows by an entry denying Everyone those rights on that entry alone, its children untouched:
+ * reading whole, writing as adding an entry.
+ */
+function close(path: string, rights: "read" | "write"): void {
+  if (WINDOWS) {
+    // Writing is denied as adding a file or a directory, as a mode without write does: Windows' generic write right also
+    // holds the right to wait on the entry, without which it cannot even be listed.
+    const ran = spawnSync("icacls", [path, "/deny", `${EVERYONE}:(${rights === "read" ? "R" : "WD,AD"})`], { encoding: "utf8" });
+    expect([ran.status, ran.stderr]).toEqual([0, ""]);
+  } else {
+    chmodSync(path, rights === "read" ? 0o000 : 0o500);
+  }
+}
+
+/** Opens `path` again whatever `close` did, so that its directory can be removed. */
+function reopen(path: string): void {
+  if (WINDOWS) {
+    const ran = spawnSync("icacls", [path, "/remove:d", EVERYONE], { encoding: "utf8" });
+    expect([ran.status, ran.stderr]).toEqual([0, ""]);
+  } else {
+    chmodSync(path, 0o700);
+  }
+}
 
 describe("the real process", () => {
   /** The real process, whose outputs are not used. */
@@ -75,30 +111,50 @@ describe("the real process", () => {
     mkdirSync(join(scratch, "dir"));
     writeFileSync(join(scratch, "file"), "a");
     writeFileSync(join(scratch, "over"), "x".repeat(READ_LIMITS.text + 1));
-    const open = (): number => readdirSync("/dev/fd").length;
-    const before = open();
+    // The next descriptor opened takes the lowest number free, on every system: one the reads left open would take it.
+    const next = (): number => {
+      const descriptor = openSync(join(scratch, "file"), "r");
+      closeSync(descriptor);
+      return descriptor;
+    };
+    const before = next();
     expect(["file", "dir", "over", "none"].map((name) => io.read(join(scratch, name), READ_LIMITS.text).kind)).toStrictEqual(["text", "not a regular file", "too large", "missing"]);
-    expect(open()).toBe(before);
+    expect(next()).toBe(before);
   });
-  it("tells each cause of a file it cannot read apart", () => {
+  it("tells each cause of a file it cannot read apart", async () => {
     const io = real({});
     mkdirSync(join(scratch, "dir"));
     writeFileSync(join(scratch, "file"), "a");
     writeFileSync(join(scratch, "closed"), "a");
-    chmodSync(join(scratch, "closed"), 0o000);
+    close(join(scratch, "closed"), "read");
     symlinkSync(join(scratch, "nowhere"), join(scratch, "dangling"));
     symlinkSync(join(scratch, "loop"), join(scratch, "loop"));
-    expect(spawnSync("mkfifo", [join(scratch, "fifo")]).status).toBe(0);
-    // An emulation first proves it took effect: the file is closed to this user.
-    expect(() => readFileSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: "EACCES", message: `EACCES: permission denied, open '${join(scratch, "closed")}'` }));
-    expect(["dir", "fifo", "closed", "dangling", "file/under", "loop"].map((name) => io.read(join(scratch, name), READ_LIMITS.text))).toStrictEqual([
-      { kind: "not a regular file" },
-      { kind: "not a regular file" },
-      { kind: "denied" },
-      { kind: "missing" },
-      { kind: "missing" },
-      { kind: "failed", code: "ELOOP" },
-    ]);
+    // A pipe as each system names one: a FIFO in the directory on POSIX, a named pipe on Windows, which has no FIFO in a
+    // directory, listening before it is read.
+    const server = createServer();
+    const fifo = WINDOWS ? `\\\\.\\pipe\\docketkit-${String(process.pid)}` : join(scratch, "fifo");
+    try {
+      if (WINDOWS) {
+        await new Promise<void>((listening) => server.listen(fifo, listening));
+      } else {
+        expect(spawnSync("mkfifo", [fifo]).status).toBe(0);
+      }
+      // An emulation first proves it took effect: the file is closed to this user.
+      expect(() => readFileSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: DENIED, message: `${DENIED}: ${WINDOWS ? "operation not permitted" : "permission denied"}, open '${join(scratch, "closed")}'` }));
+      expect([join(scratch, "dir"), fifo, ...["closed", "dangling", "file/under", "loop"].map((name) => join(scratch, name))].map((path) => io.read(path, READ_LIMITS.text))).toStrictEqual([
+        { kind: "not a regular file" },
+        { kind: "not a regular file" },
+        { kind: "denied" },
+        { kind: "missing" },
+        { kind: "missing" },
+        { kind: "failed", code: "ELOOP" },
+      ]);
+    } finally {
+      reopen(join(scratch, "closed"));
+      if (server.listening) {
+        await new Promise((closed) => server.close(closed));
+      }
+    }
   });
   it.each([
     [{ kind: "missing" }, "no such file"],
@@ -130,12 +186,12 @@ describe("the real process", () => {
     writeFileSync(join(scratch, "dir", "C"), "");
     writeFileSync(join(scratch, "file"), "");
     mkdirSync(join(scratch, "closed"));
-    chmodSync(join(scratch, "closed"), 0o000);
+    close(join(scratch, "closed"), "read");
     symlinkSync(join(scratch, "dir"), join(scratch, "link"));
     symlinkSync(join(scratch, "loop"), join(scratch, "loop"));
     try {
       // An emulation first proves it took effect: the directory is closed to this user.
-      expect(() => readdirSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: "EACCES" }));
+      expect(() => readdirSync(join(scratch, "closed"))).toThrow(expect.objectContaining({ code: DENIED }));
       expect(["dir", "link", "file", "none", "file/under", "closed", "loop"].map((name) => io.list(join(scratch, name)))).toStrictEqual([
         { kind: "names", names: ["C", "a", "b"] },
         { kind: "names", names: ["C", "a", "b"] },
@@ -147,7 +203,7 @@ describe("the real process", () => {
       ]);
     } finally {
       // Reopened whatever the test found, so that its directory can be removed: Node 24 removes no directory closed to it.
-      chmodSync(join(scratch, "closed"), 0o700);
+      reopen(join(scratch, "closed"));
     }
   });
   it("tells a refusal from each code the system gives: denied, or the code kept", () => {
@@ -176,14 +232,14 @@ describe("the real process", () => {
     const io = real({});
     mkdirSync(join(scratch, "closed"));
     writeFileSync(join(scratch, "closed", "file"), "old");
-    chmodSync(join(scratch, "closed"), 0o500);
+    close(join(scratch, "closed"), "write");
     writeFileSync(join(scratch, "plain"), "");
     mkdirSync(join(scratch, "dir"));
     try {
       // An emulation first proves it took effect: the directory takes no new file.
       expect(() => {
         writeFileSync(join(scratch, "closed", "new"), "");
-      }).toThrow(expect.objectContaining({ code: "EACCES" }));
+      }).toThrow(expect.objectContaining({ code: DENIED }));
       expect([io.write(join(scratch, "closed", "file"), "new"), readFileSync(join(scratch, "closed", "file"), "utf8"), readdirSync(join(scratch, "closed")), io.write(join(scratch, "plain", "under"), "x"), io.write(join(scratch, "dir"), "x"), readdirSync(join(scratch, "dir"))]).toStrictEqual([
         { kind: "denied" },
         "old",
@@ -195,7 +251,7 @@ describe("the real process", () => {
       // A rename refused leaves nothing beside the directory it could not replace.
       expect(readdirSync(scratch).toSorted()).toStrictEqual(["closed", "dir", "plain"]);
     } finally {
-      chmodSync(join(scratch, "closed"), 0o700);
+      reopen(join(scratch, "closed"));
     }
   });
   it("is wired by the entry point: a usage error, then nothing left behind", () => {

@@ -84,20 +84,21 @@ describe("the launcher", () => {
     writeFileSync(join(scratch, "clone", "src", "bin.ts"), 'process.stdout.write(String(process.ppid) + "\\n");\n');
     expect(run(launcher)).toEqual([0, `${String(process.pid)}\n`, ""]);
   });
-  it("runs through its own first line, from PATH and through a link, as POSIX systems read it", () => {
-    const [launcher, entry] = layout(join(scratch, "clone"), "src/bin.ts");
-    const bin = join(scratch, "bin");
-    mkdirSync(bin);
-    symlinkSync(launcher, join(bin, "docketkit"));
-    const env = { PATH: `${bin}${delimiter}${join(process.execPath, "..")}${delimiter}/usr/bin${delimiter}/bin`, EXIT: "0" };
-    const direct = spawnSync(launcher, ["x"], { encoding: "utf8", env });
-    const found = spawnSync("docketkit", ["y"], { encoding: "utf8", env });
-    expect([
-      [direct.status, direct.stdout, direct.stderr],
-      [found.status, found.stdout, found.stderr],
-    ]).toEqual([
-      [0, `${entry}\n${launcher}\nx\n`, ""],
-      [0, `${entry}\n${join(bin, "docketkit")}\ny\n`, ""],
-    ]);
+  it("runs from PATH as npm installs it: through its first line and a link on POSIX, through npm's command shim on Windows", () => {
+    const clone = join(scratch, "clone");
+    const [, entry] = layout(clone, "src/bin.ts");
+    // A package npm can install from its folder: a name, and the command's file.
+    writeFileSync(join(clone, "package.json"), '{"name":"docketkit","version":"0.0.0","type":"module","bin":{"docketkit":"docketkit"}}\n');
+    const outside = join(scratch, "outside");
+    const windows = process.platform === "win32";
+    const quiet = { PATH: process.env["PATH"] ?? "", HOME: scratch, npm_config_cache: join(scratch, "cache"), npm_config_userconfig: join(scratch, "npmrc"), npm_config_update_notifier: "false" };
+    const installed = spawnSync("npm", ["install", "--prefix", outside, "--offline", "--no-audit", "--no-fund", "--ignore-scripts", clone], { encoding: "utf8", shell: windows, env: quiet });
+    expect([installed.status, installed.stderr]).toEqual([0, ""]);
+    const bin = join(outside, "node_modules", ".bin");
+    const env = { ...quiet, PATH: `${bin}${delimiter}${join(process.execPath, "..")}${delimiter}${quiet.PATH}`, EXIT: "0" };
+    const found = spawnSync("docketkit", ["y"], { encoding: "utf8", shell: windows, env });
+    // The path Node gives the launcher: the link npm put on PATH on POSIX, the package's own file the shim runs on Windows.
+    const self = windows ? join(outside, "node_modules", "docketkit", "docketkit") : join(bin, "docketkit");
+    expect([found.status, found.stdout, found.stderr]).toEqual([0, `${entry}\n${self}\ny\n`, ""]);
   });
 });
