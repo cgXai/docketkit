@@ -5,8 +5,12 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.0-alpha.1] - 2026-12-31
+
 ### Added
 
+- The `docketkit` command, with `status`, `check` (and `check --closed`), `tsv` and `normalise`, over a review's
+  `REGISTER.md` and its `ROSTER.md` of owners, checked against the commits of git refs and the steps of boards.
 - Canonical rows: `docketkit rows <register>` prints a register's findings as JSON Lines of one versioned shape, and
   `status`, `check`, `tsv` and `record` read such a file with `--rows`, so that any other format reaches the checks
   through an adapter that prints them. The reader refuses what it cannot read exactly, each problem on its line.
@@ -16,31 +20,9 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
   `check` and `tsv` read a stored review with `--store`. `history` prints a finding's events, and `query` the
   findings' current state, filtered by area, review, state and owner.
 - `export`: the store's findings as JSON Lines, JSON, TSV, CSV, a Markdown table or plain text.
-
-### Changed
-
-- The tool writes the store named to `record`, `link` or `close`; every other command still writes nothing.
-- The package declares the systems it runs on, Linux, macOS and Windows (`os` in `package.json`), each of which its
-  tests run on.
-- The `docketkit` launcher is a Node script instead of a POSIX shell script, and runs the tool in its own process. It
-  refuses a Node older than 22.18 as before, in one line with exit 2. With no `node` on `PATH`, the system's own error
-  (`env`'s, exit 127) now replaces the launcher's line and exit 2. Run by a relative path, it names itself in its hints
-  by its absolute path. An error the tool does not catch keeps its exit code 1 and its message; its stack trace shows
-  one frame of Node's own fewer.
-
-### Fixed
-
-- A write over a directory is refused as one on every system: on Windows, where the system refuses it as access
-  denied, it was told as permission denied.
-- The package names its command's file as `docketkit` rather than `./docketkit`, the form npm keeps, so that publishing it
-  no longer warns that npm cleaned the name.
-- A path given is read as absolute as the system reads it: on Windows, a drive's root (`C:\`), a share or a root of
-  the current drive, where every path but one from `/` was refused as not absolute.
-
-## [0.1.0-alpha.1] - 2026-12-24
-
-### Added
-
-- The `docketkit` command, with `status`, `check` (and `check --closed`), `tsv` and `normalise`, over a review's
-  `REGISTER.md` and its `ROSTER.md` of owners, checked against the commits of git refs and the steps of boards.
+- The tool writes only the store named to `record`, `link` or `close`; every other command writes nothing.
+- The package runs on Linux, macOS and Windows, each of which its tests run on, and declares them (`os` in
+  `package.json`). A path given is read as absolute as each system reads it.
+- The `docketkit` launcher is a Node script, which npm runs through its first line or its command shim. It refuses a
+  Node older than 22.18 in one line with exit 2, and names itself in its hints by its absolute path.
 - A pre-review alpha: not yet through its full review.
