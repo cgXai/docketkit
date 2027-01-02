@@ -5,7 +5,7 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
-## [0.1.0-alpha.1] - 2026-12-31
+## [0.1.0-alpha.1] - 2027-01-02
 
 ### Added
 
